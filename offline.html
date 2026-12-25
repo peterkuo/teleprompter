@@ -1,0 +1,2874 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#0c0d10">
+  <meta name="description" content="Teleprompter — a minimal, high-contrast offline teleprompter with smooth scrolling, eyeline focus guide, mirror flip, and remote/foot-pedal shortcuts. Scripts stay strictly local.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Teleprompter">
+  <meta property="og:description" content="A minimal, high-contrast offline teleprompter with smooth scrolling, eyeline guide, mirror flip, and local-only script privacy.">
+  <meta property="og:image" content="https://peterkuo.github.io/teleprompter/icons/app-512.png">
+  <title>Teleprompter</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #0c0d10;
+  --surface: rgba(19, 21, 26, 0.94);
+  --surface-solid: #15171c;
+  --surface-2: #20242c;
+  --ink: #f1ede4;
+  --ink-muted: #9aa2ad;
+  --accent: #e0a94f;
+  --accent-ink: #12100b;
+  --accent-soft: rgba(224, 169, 79, 0.14);
+  --line: rgba(255, 255, 255, 0.12);
+  --shade: rgba(12, 13, 16, 0.62);
+  --danger: #e07676;
+  --radius: 12px;
+  --tap-min: 44px;
+  --focus-y: 35%;
+  --measure: 76%;
+  --script-size: 52px;
+  --script-lh: 1.55;
+  --fx: 1;
+  --fy: 1;
+  --top-gap: 40px;
+  --focus-ring: #e0a94f;
+  color-scheme: dark;
+  font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+:root[data-theme="oled"] {
+  --bg: #000000;
+  --surface: rgba(10, 10, 10, 0.95);
+  --surface-solid: #0c0c0c;
+  --surface-2: #191a1d;
+  --ink: #f4f1ea;
+  --ink-muted: #9b9fa6;
+  --shade: rgba(0, 0, 0, 0.66);
+  --line: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f1ea;
+  --surface: rgba(252, 250, 245, 0.96);
+  --surface-solid: #fcfaf5;
+  --surface-2: #e7e2d6;
+  --ink: #1d2125;
+  --ink-muted: #5a626b;
+  --accent: #9a6012;
+  --accent-ink: #fcfaf5;
+  --accent-soft: rgba(154, 96, 18, 0.11);
+  --line: rgba(29, 33, 37, 0.14);
+  --shade: rgba(244, 241, 234, 0.62);
+  --danger: #b53f3f;
+  --focus-ring: #9a6012;
+  color-scheme: light;
+}
+
+@supports (height: 1svh) {
+  :root { --top-gap: clamp(40px, 6svh, 72px); }
+}
+@media (max-height: 500px) {
+  :root { --top-gap: 28px; }
+}
+@media (min-width: 900px) and (hover: hover) {
+  :root { --top-gap: 14px; }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, select, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button, select {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+button:active { filter: brightness(0.88); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+:focus-visible { outline: 2.5px solid var(--focus-ring); outline-offset: 2px; }
+
+[hidden] { display: none !important; }
+
+/* Progress hairline */
+.progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: left center;
+  transform: scaleX(0);
+  z-index: 35;
+  pointer-events: none;
+}
+
+/* Full-bleed reading stage */
+.stage {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--bg);
+  cursor: pointer;
+  touch-action: none;
+}
+
+.stage.is-paused {
+  cursor: text;
+}
+
+.optic-layer {
+  position: absolute;
+  inset: 0;
+  transform: scale(var(--fx), var(--fy));
+  transform-origin: center center;
+  will-change: transform;
+}
+
+.script-track {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  padding-inline: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+
+.script-text {
+  width: min(100%, var(--measure));
+  margin: 0 auto;
+  font-size: var(--script-size);
+  line-height: var(--script-lh);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+  padding-bottom: 12vh;
+}
+
+.script-text p {
+  margin: 0 0 0.78em 0;
+}
+
+.script-text p:last-child {
+  margin-bottom: 0;
+}
+
+/* Optical eyeline guide & subtle surrounding dim */
+.guide-band {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.guide-shade-top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--focus-y) - 1.15 * var(--script-size) * var(--script-lh) * 0.65);
+  min-height: 0;
+  background: linear-gradient(to bottom, var(--bg) 0%, var(--shade) 42%, transparent 100%);
+}
+
+.guide-shade-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: calc(var(--focus-y) + 1.15 * var(--script-size) * var(--script-lh) * 0.65);
+  background: linear-gradient(to top, var(--bg) 0%, var(--shade) 35%, transparent 100%);
+}
+
+.guide-line {
+  position: absolute;
+  left: max(8px, env(safe-area-inset-left));
+  right: max(8px, env(safe-area-inset-right));
+  top: var(--focus-y);
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.92;
+}
+
+.guide-rule {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, var(--accent) 0%, transparent 14%, transparent 86%, var(--accent) 100%);
+  opacity: 0.42;
+}
+
+.guide-tri {
+  width: 0;
+  height: 0;
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+}
+
+.guide-tri-left {
+  border-left: 11px solid var(--accent);
+}
+
+.guide-tri-right {
+  border-right: 11px solid var(--accent);
+}
+
+.guide-band.guide-hidden .guide-line,
+.guide-band.guide-hidden .guide-shade-top,
+.guide-band.guide-hidden .guide-shade-bottom {
+  opacity: 0;
+}
+
+/* Header bar */
+.top-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + var(--top-gap))
+    max(14px, env(safe-area-inset-right))
+    10px
+    max(14px, env(safe-area-inset-left));
+  background: linear-gradient(to bottom, var(--bg) 35%, transparent 100%);
+  transition: opacity 0.35s ease;
+}
+
+.brand-group {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.brand-group strong {
+  font-size: 0.98rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.version-wrap {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.version-wrap small {
+  font-size: inherit;
+  color: var(--ink-muted);
+}
+
+.version-wrap .byline {
+  opacity: 0.85;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#language {
+  min-width: max(7.4rem, 112px);
+  max-width: none;
+  white-space: nowrap;
+  padding: 6px 10px;
+  font-size: 0.9rem;
+  background: var(--surface);
+}
+
+#help {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-weight: 600;
+  font-size: 1.05rem;
+  background: var(--surface);
+}
+
+/* Bottom floating transport dock */
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 22;
+  width: min(calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right)), 56rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  transition: opacity 0.35s ease;
+}
+
+.is-dimmed .top-bar,
+.is-dimmed .dock {
+  opacity: 0.16;
+}
+
+.top-bar:hover,
+.dock:hover,
+.top-bar:focus-within,
+.dock:focus-within {
+  opacity: 1 !important;
+}
+
+.dock-speed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dock-speed input[type="range"] {
+  flex: 1 1 110px;
+  min-width: 68px;
+  accent-color: var(--accent);
+  height: 32px;
+  cursor: pointer;
+}
+
+.telemetry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.speed-out {
+  display: inline-block;
+  min-width: 7.2ch;
+  text-align: right;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.time-out {
+  display: inline-block;
+  min-width: 5ch;
+  text-align: left;
+}
+
+.dock-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+
+.icon-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 112px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.play-btn[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+/* Live display settings sheet */
+.settings-panel {
+  position: fixed;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 80px);
+  z-index: 25;
+  width: min(calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)), 25rem);
+  max-height: calc(100dvh - 104px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  padding: 12px 16px 14px;
+}
+
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.sheet-head h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+}
+
+.sheet-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.field {
+  display: grid;
+  gap: 3px;
+}
+
+.field-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.86rem;
+  color: var(--ink-muted);
+}
+
+.field-top output {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.field-label {
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.field input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  height: 28px;
+  cursor: pointer;
+}
+
+.seg-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.seg-btn {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 8px;
+  font-size: 0.81rem;
+  font-weight: 500;
+  background: transparent;
+  color: var(--ink-muted);
+}
+
+.seg-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inline-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--ink-muted);
+}
+
+.inline-select select {
+  min-width: 78px;
+  min-height: 44px;
+  padding: 4px 10px;
+  font-size: 0.88rem;
+  background: var(--surface-2);
+}
+
+.toggle-list {
+  display: grid;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
+.toggle-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 0.86rem;
+  cursor: pointer;
+  min-height: 36px;
+  padding-top: 4px;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.inline-note {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+}
+
+/* Script editor overlay */
+.editor-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + max(12px, var(--top-gap) * 0.5))
+    max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+}
+
+.editor-shell {
+  width: min(100%, 56rem);
+  margin: 0 auto;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.script-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#scriptSelect {
+  min-width: 140px;
+  max-width: 220px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--surface-2);
+  font-size: 0.92rem;
+}
+
+.privacy-note {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.rename-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.rename-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+  font-size: 1rem;
+}
+
+#scriptInput {
+  flex: 1 1 auto;
+  min-height: 160px;
+  width: 100%;
+  resize: none;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 1.06rem;
+  line-height: 1.65;
+}
+
+.editor-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.editor-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.save-state {
+  font-size: 0.78rem;
+  opacity: 0.85;
+}
+
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip-btn {
+  padding: 6px 12px;
+  min-height: 44px;
+  font-size: 0.86rem;
+  background: transparent;
+}
+
+.chip-btn:hover {
+  background: var(--surface-2);
+}
+
+.primary-chip {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.danger-btn {
+  color: var(--danger);
+}
+
+.done-btn {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 6px 18px;
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* Countdown overlay */
+.countdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 38;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: rgba(8, 9, 12, 0.72);
+  cursor: pointer;
+}
+
+.countdown-ring {
+  position: relative;
+  width: 148px;
+  height: 148px;
+  display: grid;
+  place-items: center;
+}
+
+.countdown-ring svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 3;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-dasharray: 326.73;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.15s linear;
+}
+
+.countdown-digit {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 3.8rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.countdown-hint {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--ink-muted);
+}
+
+/* Transient HUD pill (zero layout shift) */
+.hud-pill {
+  position: fixed;
+  left: 50%;
+  top: max(76px, calc(env(safe-area-inset-top, 0px) + var(--top-gap) + 54px));
+  transform: translateX(-50%);
+  z-index: 36;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+/* Toast bar */
+.toast-bar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px);
+  transform: translateX(-50%);
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 0.88rem;
+  max-width: calc(100vw - 24px);
+}
+
+.toast-bar button {
+  min-height: 36px;
+  min-width: 56px;
+  padding: 4px 10px;
+  font-size: 0.84rem;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Global error escape bar */
+.error-bar {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 60;
+  width: min(calc(100vw - 28px), 26rem);
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--danger);
+  border-radius: 14px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 0.92rem;
+}
+
+.error-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* Help dialog */
+dialog {
+  color: var(--ink);
+  width: min(92vw, 31rem);
+  max-height: 86dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-solid);
+  padding: 20px;
+}
+
+dialog::backdrop {
+  background: rgba(0, 0, 0, 0.56);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+dialog h2 { margin: 0; font-size: 1.15rem; }
+dialog h3 { margin: 1.1rem 0 0.35rem; font-size: 0.95rem; }
+dialog p { margin: 0.35rem 0; font-size: 0.92rem; line-height: 1.55; color: var(--ink); }
+
+#close {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 1.3rem;
+  background: transparent;
+}
+
+.share-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.share-card strong { font-size: 0.92rem; }
+.share-card p { margin: 2px 0 0; font-size: 0.8rem; color: var(--ink-muted); }
+.share-card button { flex-shrink: 0; }
+
+.share-status:not(:empty) {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.84rem;
+  color: var(--accent);
+}
+
+.help-section {
+  padding-top: 4px;
+}
+
+#update[hidden] { display: none; }
+#update {
+  display: block;
+  width: 100%;
+  margin-top: 1rem;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  overflow-wrap: anywhere;
+}
+#updateStatus:not(:empty) {
+  display: block;
+  margin-block: 6px;
+  font-size: 0.9rem;
+}
+
+#offline {
+  display: block;
+  margin-top: 1rem;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#offline small {
+  color: var(--ink-muted);
+  margin-inline-start: 6px;
+}
+
+#versions {
+  margin-block: 1rem;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+#versions summary {
+  display: list-item;
+  margin: 0;
+  padding-block: 12px;
+  min-height: 46px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+#versions[open] { padding-bottom: 10px; }
+#versions p { margin: 6px 0 12px; font-size: 0.9rem; line-height: 1.5; }
+.current-version { font-weight: 600; font-size: 0.9rem; }
+#pastVersions { list-style: none; padding: 0; margin: 0; }
+#pastVersions li { display: flex; align-items: center; gap: 6px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+#pastVersions div { flex: 1 0 6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#pastVersions time { display: block; font-weight: 400; font-size: 0.85rem; color: var(--ink-muted); }
+#pastVersions a, #allVersions {
+  display: flex; align-items: center; justify-content: center;
+  color: inherit; background: var(--surface-2); border: 1px solid var(--line);
+  text-decoration: none; padding: 8px 12px; border-radius: 12px;
+  min-width: 48px; min-height: 44px; text-align: center;
+}
+#pastVersions span { display: flex; flex-wrap: wrap; gap: 6px; flex: 2 0 max-content; max-width: 100%; }
+#allVersions { width: 100%; margin-top: 4px; cursor: pointer; }
+#versions [hidden] { display: none; }
+
+dialog footer {
+  border-top: 1px solid var(--line);
+  margin-top: 1.4rem;
+  padding-top: 1rem;
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+}
+
+dialog footer a {
+  color: var(--accent);
+  display: inline-block;
+  padding-block: 4px;
+}
+
+.more-apps {
+  margin-top: 8px;
+}
+
+.more-apps-offline {
+  margin-top: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+/* Mobile ergonomics (390x844 etc.) */
+@media (max-width: 720px) {
+  .dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .dock-speed {
+    width: 100%;
+    gap: 6px;
+  }
+  .dock-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .dock-actions .play-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .settings-panel {
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    width: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 132px);
+    max-height: calc(100dvh - 200px);
+  }
+  .toast-bar {
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 134px);
+  }
+  .share-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .privacy-note {
+    width: 100%;
+  }
+  .editor-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .editor-tools {
+    justify-content: space-between;
+  }
+  .editor-tools .done-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .telemetry {
+    font-size: 0.78rem;
+  }
+  .speed-out {
+    min-width: 6.5ch;
+  }
+  .top-bar {
+    gap: 6px;
+    padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+  }
+  .brand-group {
+    gap: 4px 6px;
+  }
+  .brand-group strong {
+    font-size: 0.9rem;
+  }
+  .version-wrap {
+    font-size: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+  <div id="progressBar" class="progress-bar" aria-hidden="true"></div>
+
+  <main id="stage" class="stage" aria-label="Teleprompter reading stage">
+    <div id="opticLayer" class="optic-layer">
+      <div id="guideBand" class="guide-band" aria-hidden="true">
+        <div class="guide-shade-top"></div>
+        <div class="guide-line">
+          <span class="guide-tri guide-tri-left"></span>
+          <span class="guide-rule"></span>
+          <span class="guide-tri guide-tri-right"></span>
+        </div>
+        <div class="guide-shade-bottom"></div>
+      </div>
+      <div id="scriptTrack" class="script-track">
+        <article id="scriptText" class="script-text" dir="auto"></article>
+      </div>
+    </div>
+  </main>
+
+  <header id="topBar" class="top-bar">
+    <div class="brand-group">
+      <strong id="appTitle" data-text="appName">Teleprompter</strong>
+      <span class="version-wrap" dir="ltr">
+        <small id="version">v001 · Beta</small>
+        <small class="byline">by TaiOne</small>
+      </span>
+    </div>
+    <div class="header-actions">
+      <select id="language" aria-label="Language"></select>
+      <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+    </div>
+  </header>
+
+  <div id="countdownOverlay" class="countdown-overlay" hidden role="status" aria-live="assertive">
+    <div class="countdown-ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+        <circle id="countdownCircle" class="ring-fill" cx="60" cy="60" r="52"></circle>
+      </svg>
+      <span id="countdownDigit" class="countdown-digit" dir="ltr">3</span>
+    </div>
+    <p class="countdown-hint" data-text="cancelCountdown">Tap or press Esc to cancel</p>
+  </div>
+
+  <div id="hudPill" class="hud-pill" role="status" aria-live="polite" hidden></div>
+
+  <div id="toastBar" class="toast-bar" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button id="undoDeleteBtn" type="button" data-text="undo" hidden>Undo</button>
+  </div>
+
+  <div id="errorBar" class="error-bar" role="alert" hidden>
+    <span data-text="errorNotice">Something went wrong. You can reload or reset display settings (scripts stay intact).</span>
+    <div class="error-actions">
+      <button id="errorResetBtn" type="button" data-text="resetPrefsBtn">Reset settings</button>
+      <button id="errorReloadBtn" type="button" data-text="reloadBtn">Reload</button>
+    </div>
+  </div>
+
+  <section id="settingsPanel" class="settings-panel" aria-label="Display settings" hidden>
+    <div class="sheet-head">
+      <h2 data-text="displaySettings">Display settings</h2>
+      <button id="closeSettingsBtn" type="button" class="icon-btn" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="sheet-grid">
+      <label class="field">
+        <span class="field-top"><span data-text="fontSize">Font size</span><output id="fontSizeOut" dir="ltr">52 px</output></span>
+        <input id="fontSizeInput" type="range" min="24" max="112" step="1" value="52">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="lineHeight">Line spacing</span><output id="lineHeightOut" dir="ltr">1.55</output></span>
+        <input id="lineHeightInput" type="range" min="1.2" max="2.2" step="0.05" value="1.55">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="measureWidth">Reading width</span><output id="measureOut" dir="ltr">76%</output></span>
+        <input id="measureInput" type="range" min="45" max="96" step="1" value="76">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="eyelinePos">Focus guide height</span><output id="eyelineOut" dir="ltr">35%</output></span>
+        <input id="eyelineInput" type="range" min="18" max="65" step="1" value="35">
+      </label>
+
+      <div class="field">
+        <span class="field-label" data-text="mirrorFlip">Mirror flip (beamsplitter)</span>
+        <div class="seg-row">
+          <button id="flipXBtn" type="button" class="seg-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 7l5 5-5 5V7zM20 7l-5 5 5 5V7z"/></svg>
+            <span data-text="flipX">Mirror H</span>
+          </button>
+          <button id="flipYBtn" type="button" class="seg-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 4l5 5 5-5H7zM7 20l5-5 5 5H7z"/></svg>
+            <span data-text="flipY">Flip V</span>
+          </button>
+          <button id="guideToggleBtn" type="button" class="seg-btn" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 8l-3 4 3 4M18 8l3 4-3 4"/></svg>
+            <span data-text="focusGuide">Focus guide line</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label" data-text="theme">Backdrop</span>
+        <div class="seg-row">
+          <button id="themeDarkBtn" type="button" class="seg-btn" data-theme-opt="dark" aria-pressed="true" data-text="themeDark">Obsidian</button>
+          <button id="themeOledBtn" type="button" class="seg-btn" data-theme-opt="oled" aria-pressed="false" data-text="themeOled">OLED black</button>
+          <button id="themeLightBtn" type="button" class="seg-btn" data-theme-opt="light" aria-pressed="false" data-text="themeLight">Paper</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label class="inline-select">
+          <span data-text="countdownLabel">Countdown</span>
+          <select id="countdownSelect">
+            <option value="0" data-text="countdownOff">Off</option>
+            <option value="3">3s</option>
+            <option value="5">5s</option>
+            <option value="10">10s</option>
+          </select>
+        </label>
+        <button id="fullscreenBtn" type="button" class="seg-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          <span id="fullscreenLabel" data-text="fullscreen">Fullscreen</span>
+        </button>
+      </div>
+
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <input id="autoDimToggle" type="checkbox" checked>
+          <span data-text="autoDim">Auto-dim controls while playing</span>
+        </label>
+        <label class="toggle-row">
+          <input id="wakeLockToggle" type="checkbox" checked>
+          <span>
+            <span data-text="wakeLock">Keep screen awake while playing</span>
+            <small id="wakeLockNote" class="inline-note" hidden></small>
+          </span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <nav id="dock" class="dock" aria-label="Teleprompter controls">
+    <div class="dock-speed">
+      <button id="speedDownBtn" type="button" class="icon-btn" aria-label="Slower">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <input id="speedSlider" type="range" min="10" max="240" step="1" value="60" aria-label="Scroll speed">
+      <button id="speedUpBtn" type="button" class="icon-btn" aria-label="Faster">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div class="telemetry" dir="ltr">
+        <output id="speedReadout" class="speed-out">60 px/s</output>
+        <span class="telemetry-sep" aria-hidden="true">·</span>
+        <output id="timeLeft" class="time-out" aria-label="Est. remaining">00:00</output>
+      </div>
+    </div>
+
+    <div class="dock-actions">
+      <button id="resetBtn" type="button" class="icon-btn" aria-label="Back to top">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6V6z"/></svg>
+      </button>
+      <button id="playBtn" type="button" class="play-btn" aria-label="Play" aria-pressed="false">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z" fill="currentColor" stroke="none"/></svg>
+        <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/></svg>
+        <span id="playLabel" data-text="play">Play</span>
+      </button>
+      <button id="editBtn" type="button" class="icon-btn" aria-label="Edit script">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 6l4 4"/></svg>
+      </button>
+      <button id="settingsBtn" type="button" class="icon-btn" aria-label="Display settings" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M14 5v4M4 12h4M12 12h8M8 10v4M4 17h12M20 17h0M16 15v4"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <section id="editorPanel" class="editor-panel" aria-label="Edit script" hidden>
+    <div class="editor-shell">
+      <div class="editor-head">
+        <div class="script-picker">
+          <select id="scriptSelect" aria-label="Scripts"></select>
+          <button id="newScriptBtn" type="button" class="chip-btn" data-text="newScript">New</button>
+          <button id="renameScriptBtn" type="button" class="chip-btn" data-text="renameScript">Rename</button>
+          <button id="deleteScriptBtn" type="button" class="chip-btn danger-btn" data-text="deleteScript">Delete</button>
+        </div>
+        <div class="privacy-note" data-text="editorPrivacy">Saved locally in this browser · Never uploaded</div>
+      </div>
+
+      <div id="renameRow" class="rename-row" hidden>
+        <input id="renameInput" type="text" maxlength="80" placeholder="Script title" aria-label="Script title">
+        <button id="saveRenameBtn" type="button" class="chip-btn primary-chip" data-text="saveName">Save</button>
+        <button id="cancelRenameBtn" type="button" class="chip-btn" data-text="cancel">Cancel</button>
+      </div>
+
+      <textarea id="scriptInput" spellcheck="false" aria-label="Script text" placeholder="Paste or type your script here."></textarea>
+
+      <div class="editor-foot">
+        <div class="editor-meta" dir="ltr">
+          <output id="editorStats">0 words · est. 00:00</output>
+          <span id="saveState" class="save-state" data-text="savedStatus">Saved locally</span>
+        </div>
+        <div class="editor-tools">
+          <input id="importFile" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+          <button id="importBtn" type="button" class="chip-btn" data-text="importFile">Import .txt / .md</button>
+          <button id="exportBtn" type="button" class="chip-btn" data-text="exportFile">Export .txt</button>
+          <button id="copyScriptBtn" type="button" class="chip-btn" data-text="copyScript">Copy</button>
+          <button id="doneEditBtn" type="button" class="done-btn" data-text="doneEdit">Done</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="helpDialog" aria-labelledby="guide">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <div class="share-card">
+      <div>
+        <strong data-text="shareTitle">Share this tool</strong>
+        <p data-text="shareHint">Shares only the public app link. Your scripts stay privately on your device.</p>
+      </div>
+      <button id="shareBtn" type="button" class="chip-btn primary-chip" data-text="shareBtn">Share link</button>
+    </div>
+    <span id="shareStatus" class="share-status" role="status" aria-live="polite"></span>
+
+    <section class="help-section">
+      <h3 data-text="helpControlsTitle">Controls & remote</h3>
+      <p data-rich="helpControlsBody"></p>
+      <p data-rich="helpShortcutsBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpMirrorTitle">Beamsplitter & camera rig</h3>
+      <p data-rich="helpMirrorBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpPrivacyTitle">Privacy & local scripts</h3>
+      <p data-rich="helpPrivacyBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpNoteTitle">Beta notes</h3>
+      <p data-rich="helpNoteBody"></p>
+    </section>
+
+    <p data-text="fixedVersion"></p>
+
+    <footer>
+      <p data-text="author"></p>
+      <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+      <p class="more-apps-offline" dir="ltr">https://peterkuo.github.io/webApps/</p>
+    </footer>
+  </dialog>
+<script>
+const RELEASE = 'v001';
+</script>
+<script>
+'use strict';
+
+const messages = {
+  "en": {
+    "name": "English",
+    "appName": "Teleprompter",
+    "betaBadge": "Beta",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help",
+    "close": "Close",
+    "shareTitle": "Share this tool",
+    "shareBtn": "Share link",
+    "shareHint": "Shares only the public app link. Your scripts stay privately on your device.",
+    "shareCopied": "Link copied.",
+    "shareFailed": "Could not copy link. Copy the address bar URL instead.",
+    "play": "Play",
+    "pause": "Pause",
+    "resetTop": "Back to top",
+    "editScript": "Edit script",
+    "displaySettings": "Display settings",
+    "speed": "Scroll speed",
+    "speedSlower": "Slower",
+    "speedFaster": "Faster",
+    "speedUnit": "px/s",
+    "remainingLabel": "Est. remaining",
+    "reachedEnd": "End of script",
+    "cancelCountdown": "Tap or press Esc to cancel",
+    "countdownLabel": "Countdown",
+    "countdownOff": "Off",
+    "fontSize": "Font size",
+    "lineHeight": "Line spacing",
+    "measureWidth": "Reading width",
+    "eyelinePos": "Focus guide height",
+    "focusGuide": "Focus guide line",
+    "mirrorFlip": "Mirror flip (beamsplitter)",
+    "flipX": "Mirror H",
+    "flipY": "Flip V",
+    "theme": "Backdrop",
+    "themeDark": "Obsidian",
+    "themeOled": "OLED black",
+    "themeLight": "Paper",
+    "autoDim": "Auto-dim controls while playing",
+    "wakeLock": "Keep screen awake while playing",
+    "wakeLockUnsupported": "Not supported in this browser.",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "fullscreenUnsupported": "Fullscreen is unavailable in this browser.",
+    "on": "On",
+    "off": "Off",
+    "scripts": "Scripts",
+    "newScript": "New",
+    "renameScript": "Rename",
+    "deleteScript": "Delete",
+    "saveName": "Save",
+    "cancel": "Cancel",
+    "renamePlaceholder": "Script title",
+    "defaultScriptTitle": "Sample intro",
+    "untitledScript": "Untitled script",
+    "scriptPlaceholder": "Paste or type your script here. Leave blank lines between beats for easier pacing.",
+    "editorPrivacy": "Saved locally in this browser · Never uploaded",
+    "importFile": "Import .txt / .md",
+    "exportFile": "Export .txt",
+    "copyScript": "Copy",
+    "doneEdit": "Done",
+    "copied": "Copied.",
+    "imported": "Imported script.",
+    "importError": "Could not read this file.",
+    "deletedToast": "Script deleted.",
+    "undo": "Undo",
+    "needOneScript": "At least one script is kept.",
+    "charsLabel": "chars",
+    "wordsLabel": "words",
+    "estLabel": "est.",
+    "savedStatus": "Saved locally",
+    "saveFailed": "Storage unavailable — changes stay in memory for now.",
+    "errorNotice": "Something went wrong. You can reload or reset display settings (scripts stay intact).",
+    "reloadBtn": "Reload",
+    "resetPrefsBtn": "Reset settings",
+    "prefsReset": "Display settings reset.",
+    "hudMirrorHOn": "Horizontal mirror ON",
+    "hudMirrorHOff": "Horizontal mirror OFF",
+    "hudMirrorVOn": "Vertical flip ON",
+    "hudMirrorVOff": "Vertical flip OFF",
+    "hudGuideOn": "Focus guide ON",
+    "hudGuideOff": "Focus guide OFF",
+    "hudReset": "Back to top",
+    "helpControlsTitle": "Controls & remote",
+    "helpControlsBody": "Press **Space** (or tap the stage) to play or pause. Use **↑ / ↓** or **[ / ]** to adjust scroll speed smoothly. Use **← / →** or **PageUp / PageDown** to jump back or ahead.",
+    "helpShortcutsBody": "Single keys work outside the editor: **R** resets to top, **H** toggles horizontal mirror, **V** toggles vertical flip, **G** toggles the focus guide, **E** opens the editor, **F** toggles fullscreen, and **?** opens this guide. USB foot pedals mapped to Space or PageDown work out of the box.",
+    "helpMirrorTitle": "Beamsplitter & camera rig",
+    "helpMirrorBody": "For 45° glass rigs, enable **Mirror H** (and **Flip V** if inverted) inside **Display settings**. Only the script mirrors — controls stay upright and readable. Choose **OLED black** to eliminate backlight glare on glass.",
+    "helpPrivacyTitle": "Privacy & local scripts",
+    "helpPrivacyBody": "All scripts and preferences live strictly in **local browser storage**. Nothing is uploaded, no account is needed, and the app works **100% offline** after loading.",
+    "helpNoteTitle": "Beta notes",
+    "helpNoteBody": "v001 · Beta ships polished **English** and **Traditional Chinese** UI. Additional languages are planned after real-world testing.",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "moreApps": "More apps by TaiOne ↗",
+    "moreAppsAria": "More apps by TaiOne (opens in a new tab)",
+    "sampleScript": "Welcome, everyone — thanks for being here today.\n\nPress Space or tap anywhere on this screen whenever you are ready to pause or resume. Use the Up and Down arrow keys to fine-tune your pace in real time.\n\nKeep your eyes relaxed on the amber guide line. When shooting through a 45° beamsplitter mirror, open Display settings to enable horizontal mirror and OLED pure black.\n\nClick Edit script to paste your own talk or import a local .txt or .md file. Everything stays strictly on this device — zero uploads, zero clutter, ready for the take."
+  },
+  "zh-TW": {
+    "name": "繁體中文",
+    "appName": "簡報提詞機",
+    "betaBadge": "Beta",
+    "language": "語言",
+    "auto": "自動偵測",
+    "help": "使用說明",
+    "close": "關閉",
+    "shareTitle": "分享這個工具",
+    "shareBtn": "分享連結",
+    "shareHint": "只分享公開網址，你的文稿只會留在這台裝置。",
+    "shareCopied": "已複製連結。",
+    "shareFailed": "無法自動複製，請直接複製網址列。",
+    "play": "開始",
+    "pause": "暫停",
+    "resetTop": "回到開頭",
+    "editScript": "編輯文稿",
+    "displaySettings": "顯示設定",
+    "speed": "捲動速度",
+    "speedSlower": "減慢",
+    "speedFaster": "加快",
+    "speedUnit": "px/s",
+    "remainingLabel": "預估剩餘",
+    "reachedEnd": "已到文稿結尾",
+    "cancelCountdown": "輕點或按 Esc 取消倒數",
+    "countdownLabel": "開始倒數",
+    "countdownOff": "關閉",
+    "fontSize": "字級大小",
+    "lineHeight": "行距倍率",
+    "measureWidth": "閱讀寬度",
+    "eyelinePos": "焦點線高度",
+    "focusGuide": "焦點導引線",
+    "mirrorFlip": "鏡像反轉（分光鏡用）",
+    "flipX": "左右鏡像",
+    "flipY": "上下翻轉",
+    "theme": "背景風格",
+    "themeDark": "深岩黑",
+    "themeOled": "純黑 OLED",
+    "themeLight": "淺紙色",
+    "autoDim": "播放時自動淡出工具列",
+    "wakeLock": "播放時保持螢幕恆亮",
+    "wakeLockUnsupported": "此瀏覽器不支援螢幕恆亮。",
+    "fullscreen": "全螢幕",
+    "exitFullscreen": "離開全螢幕",
+    "fullscreenUnsupported": "此瀏覽器不支援全螢幕。",
+    "on": "開",
+    "off": "關",
+    "scripts": "文稿清單",
+    "newScript": "新增",
+    "renameScript": "更名",
+    "deleteScript": "刪除",
+    "saveName": "儲存",
+    "cancel": "取消",
+    "renamePlaceholder": "文稿標題",
+    "defaultScriptTitle": "範例開場",
+    "untitledScript": "未命名文稿",
+    "scriptPlaceholder": "在此貼上或輸入講稿。段落之間留空行，現場讀起來更從容。",
+    "editorPrivacy": "文稿純留本機瀏覽器 · 零上傳",
+    "importFile": "匯入 .txt / .md",
+    "exportFile": "匯出 .txt",
+    "copyScript": "複製全文",
+    "doneEdit": "完成",
+    "copied": "已複製。",
+    "imported": "已匯入文稿。",
+    "importError": "無法讀取此檔案。",
+    "deletedToast": "已刪除文稿。",
+    "undo": "復原",
+    "needOneScript": "至少須保留一份文稿。",
+    "charsLabel": "字",
+    "wordsLabel": "詞",
+    "estLabel": "約",
+    "savedStatus": "已存於本機",
+    "saveFailed": "無法寫入本機儲存，本次變更暫留於記憶體。",
+    "errorNotice": "發生未預期錯誤。可重新載入，或重設顯示設定（文稿不會遺失）。",
+    "reloadBtn": "重新載入",
+    "resetPrefsBtn": "重設設定",
+    "prefsReset": "已重設顯示設定。",
+    "hudMirrorHOn": "左右鏡像：開",
+    "hudMirrorHOff": "左右鏡像：關",
+    "hudMirrorVOn": "上下翻轉：開",
+    "hudMirrorVOff": "上下翻轉：關",
+    "hudGuideOn": "焦點導引線：開",
+    "hudGuideOff": "焦點導引線：關",
+    "hudReset": "已回到開頭",
+    "helpControlsTitle": "操作、遙控器與腳踏",
+    "helpControlsBody": "按**空白鍵**（或輕點閱讀區）即可播放或暫停；**↑ / ↓** 或 **[ / ]** 可平滑微調捲動速度；**← / →** 或 **PageUp / PageDown** 可快速前後跳段。",
+    "helpShortcutsBody": "非編輯狀態下支援單鍵：**R** 回開頭、**H** 左右鏡像、**V** 上下翻轉、**G** 顯示／隱藏焦點線、**E** 編輯文稿、**F** 全螢幕、**?** 開啟說明。可送出空白鍵或 PageDown 的藍牙遙控器與 USB 腳踏板可直接使用。",
+    "helpMirrorTitle": "實體分光鏡架設",
+    "helpMirrorBody": "搭配 45° 分光鏡拍片時，請在**顯示設定**開啟**左右鏡像**（倒裝時加開**上下翻轉**）。只有文字會反轉，工具列保持正向好操作。建議切換為**純黑 OLED** 避免玻璃泛白。",
+    "helpPrivacyTitle": "隱私與本機文稿",
+    "helpPrivacyBody": "所有文稿與顯示偏好只儲存在**本機瀏覽器儲存空間**，零上傳、免帳號；首次載入完成後可 **100% 離線**使用。",
+    "helpNoteTitle": "Beta 說明",
+    "helpNoteBody": "v001 · Beta 先行提供**繁體中文**與**英文**雙語介面，其餘語系將於實戰打磨後補齊。",
+    "pastTitle": "歷史版本",
+    "pastCurrent": "目前版本",
+    "pastHint": "開啟舊版會另開分頁，版本固定、設定分開保存，不影響目前版本。也可下載單檔 HTML。",
+    "openPast": "開啟",
+    "savePast": "下載",
+    "pastAll": "顯示全部版本",
+    "pastLoading": "載入中…",
+    "pastEmpty": "目前沒有可用的舊版。",
+    "pastUnavailable": "無法載入。請確認網路連線後重新展開歷史版本。",
+    "installApple": "在 Safari 點「分享」→「加入主畫面」→「加入」。",
+    "installAndroid": "在 Chrome 點「⋮」，選擇「安裝」或「加到主畫面」，再依畫面提示操作。",
+    "download": "下載離線版 HTML",
+    "browserUpdates": "連網開啟或重新載入時，瀏覽器會自動檢查並套用新版。",
+    "updates": "主畫面版只在你按「檢查更新並安裝」時更新，下次開啟時生效。",
+    "downloadHelp": "另存目前版本為離線 HTML。下載不會更新主畫面版。要用新版，請更新後再下載。",
+    "fixedVersion": "離線 HTML 即使連網也不會自動更新。想用新版時，請重新下載。",
+    "checkUpdate": "檢查更新並安裝",
+    "checking": "檢查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下載，下次開啟時生效。",
+    "updateFailed": "更新失敗，請確認連線後再試。",
+    "author": "TaiOne，諧音「臺灣」。希望你喜歡這些小工具，也因此多喜歡臺灣一點。",
+    "moreApps": "查看 TaiOne 的其他應用程式 ↗",
+    "moreAppsAria": "查看 TaiOne 的其他應用程式（另開新分頁）",
+    "sampleScript": "各位夥伴大家好，感謝今天撥冗前來。\n\n準備好了就按空白鍵，或輕點畫面任一處開始與暫停。現場想微調節奏，隨時按方向鍵上下就能平滑加減速。\n\n視線放鬆落在琥珀色焦點線上，說話會更自然穩定。若搭配 45° 實體分光鏡拍片，請打開右下角的「顯示設定」，開啟左右鏡像並切換到「純黑 OLED」背景，就能大幅降低背光反光。\n\n點選「編輯文稿」貼上自己的講稿，或直接匯入本機的 .txt 與 .md 檔案。所有文稿只留在這台裝置，零上傳、無干擾，隨時開拍。"
+  }
+};
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base, ...parts] = String(tag).toLowerCase().replaceAll('_', '-').split('-');
+  if (base === 'zh') {
+    if (parts.includes('hant')) return 'zh-TW';
+    if (parts.includes('tw') || parts.includes('hk') || parts.includes('mo')) return 'zh-TW';
+    return 'en';
+  }
+  if (Object.hasOwn(messages, base)) return base;
+}
+
+function detectLanguage(preferences, language) {
+  const primary = preferences?.[0] || language;
+  return matchLanguage(primary) || 'en';
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+(() => {
+  const el = id => document.getElementById(id);
+
+  // Storage keys (strictly getItem/setItem/removeItem for archive isolation).
+  const LANG_KEY = 'teleprompter.language';
+  const PREFS_KEY = 'teleprompter.prefs.v1';
+  const SCRIPTS_KEY = 'teleprompter.scripts.v1';
+  const SCHEMA_VERSION = 1;
+  const CANONICAL_URL = 'https://peterkuo.github.io/teleprompter/';
+  const RING_CIRCUMFERENCE = 326.73;
+
+  const DEFAULT_PREFS = Object.freeze({
+    schemaVersion: SCHEMA_VERSION,
+    speed: 60,
+    fontSize: 52,
+    lineHeight: 1.55,
+    measure: 76,
+    eyeline: 35,
+    guide: true,
+    flipX: false,
+    flipY: false,
+    countdown: 3,
+    theme: 'dark',
+    autoDim: true,
+    wakeLock: true
+  });
+
+  // Safe storage helpers (never crash on private mode, quota, or corrupt JSON).
+  function readRaw(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function writeRaw(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch { return false; }
+  }
+  function removeRaw(key) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  function readJson(key) {
+    const raw = readRaw(key);
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  function writeJson(key, value) {
+    try { return writeRaw(key, JSON.stringify(value)); } catch { return false; }
+  }
+
+  function clamp(num, min, max, fallback) {
+    const v = Number(num);
+    if (!Number.isFinite(v)) return fallback;
+    return Math.min(max, Math.max(min, v));
+  }
+
+  function sanitizePrefs(raw) {
+    const mobileDefaultSize = (window.innerWidth || 1280) < 520 ? 36 : DEFAULT_PREFS.fontSize;
+    if (!raw || typeof raw !== 'object') return { ...DEFAULT_PREFS, fontSize: mobileDefaultSize };
+    const themes = new Set(['dark', 'oled', 'light']);
+    const countdowns = new Set([0, 3, 5, 10]);
+    const cd = Number(raw.countdown);
+    return {
+      schemaVersion: SCHEMA_VERSION,
+      speed: Math.round(clamp(raw.speed, 10, 240, DEFAULT_PREFS.speed)),
+      fontSize: Math.round(clamp(raw.fontSize, 24, 112, mobileDefaultSize)),
+      lineHeight: Number(clamp(raw.lineHeight, 1.2, 2.2, DEFAULT_PREFS.lineHeight).toFixed(2)),
+      measure: Math.round(clamp(raw.measure, 45, 96, DEFAULT_PREFS.measure)),
+      eyeline: Math.round(clamp(raw.eyeline, 18, 65, DEFAULT_PREFS.eyeline)),
+      guide: typeof raw.guide === 'boolean' ? raw.guide : DEFAULT_PREFS.guide,
+      flipX: typeof raw.flipX === 'boolean' ? raw.flipX : DEFAULT_PREFS.flipX,
+      flipY: typeof raw.flipY === 'boolean' ? raw.flipY : DEFAULT_PREFS.flipY,
+      countdown: countdowns.has(cd) ? cd : DEFAULT_PREFS.countdown,
+      theme: themes.has(raw.theme) ? raw.theme : DEFAULT_PREFS.theme,
+      autoDim: typeof raw.autoDim === 'boolean' ? raw.autoDim : DEFAULT_PREFS.autoDim,
+      wakeLock: typeof raw.wakeLock === 'boolean' ? raw.wakeLock : DEFAULT_PREFS.wakeLock
+    };
+  }
+
+  function currentLangCode() {
+    const choice = matchLanguage(langChoice);
+    return choice || detectLanguage(navigator.languages, navigator.language);
+  }
+
+  function t(key) {
+    const code = currentLangCode();
+    return messages[code]?.[key] ?? messages.en[key] ?? key;
+  }
+
+  function makeId() {
+    return 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+  }
+
+  function makeSampleScript(lang) {
+    const dict = messages[lang] || messages.en;
+    return {
+      id: 'sample-1',
+      title: dict.defaultScriptTitle,
+      body: dict.sampleScript,
+      isSample: true,
+      updatedAt: Date.now()
+    };
+  }
+
+  function sanitizeScriptsState(raw, lang) {
+    if (!raw || !Array.isArray(raw.items)) {
+      const sample = makeSampleScript(lang);
+      return { schemaVersion: SCHEMA_VERSION, activeId: sample.id, items: [sample] };
+    }
+    const items = [];
+    const seen = new Set();
+    for (const item of raw.items) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : makeId();
+      if (seen.has(id)) continue;
+      seen.add(id);
+      items.push({
+        id,
+        title: typeof item.title === 'string' && item.title.trim() ? item.title.trim().slice(0, 80) : t('untitledScript'),
+        body: typeof item.body === 'string' ? item.body : '',
+        isSample: Boolean(item.isSample),
+        updatedAt: Number.isFinite(item.updatedAt) ? item.updatedAt : Date.now()
+      });
+    }
+    if (!items.length) {
+      const sample = makeSampleScript(lang);
+      return { schemaVersion: SCHEMA_VERSION, activeId: sample.id, items: [sample] };
+    }
+    const activeId = items.some(s => s.id === raw.activeId) ? raw.activeId : items[0].id;
+    return { schemaVersion: SCHEMA_VERSION, activeId, items };
+  }
+
+  // Initial language & state
+  let langChoice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+  if (!langChoice) langChoice = matchLanguage(readRaw(LANG_KEY));
+
+  let prefs = sanitizePrefs(readJson(PREFS_KEY));
+  let scriptsState = sanitizeScriptsState(readJson(SCRIPTS_KEY), currentLangCode());
+
+  // Runtime state
+  let isPlaying = false;
+  let scrollPos = 0;
+  let maxScroll = 0;
+  let rafId = null;
+  let lastFrameTs = 0;
+  let dimTimer = null;
+  let hudTimer = null;
+  let toastTimer = null;
+  let countdownTimer = null;
+  let countdownDeadline = 0;
+  let countdownTotalMs = 0;
+  let deletedBackup = null;
+  let wakeSentinel = null;
+  let storageOk = true;
+  let dragState = null;
+  let suppressClickUntil = 0;
+  let inputDebounce = null;
+
+  // Element handles
+  const stage = el('stage');
+  const opticLayer = el('opticLayer');
+  const guideBand = el('guideBand');
+  const scriptTrack = el('scriptTrack');
+  const scriptText = el('scriptText');
+  const progressBar = el('progressBar');
+  const topBar = el('topBar');
+  const dock = el('dock');
+  const languageSelect = el('language');
+  const helpDialog = el('helpDialog');
+  const helpBtn = el('help');
+  const closeHelpBtn = el('close');
+  const shareBtn = el('shareBtn');
+  const shareStatus = el('shareStatus');
+  const playBtn = el('playBtn');
+  const playIcon = el('playIcon');
+  const pauseIcon = el('pauseIcon');
+  const playLabel = el('playLabel');
+  const resetBtn = el('resetBtn');
+  const editBtn = el('editBtn');
+  const settingsBtn = el('settingsBtn');
+  const settingsPanel = el('settingsPanel');
+  const closeSettingsBtn = el('closeSettingsBtn');
+  const speedSlider = el('speedSlider');
+  const speedDownBtn = el('speedDownBtn');
+  const speedUpBtn = el('speedUpBtn');
+  const speedReadout = el('speedReadout');
+  const timeLeftOut = el('timeLeft');
+  const fontSizeInput = el('fontSizeInput');
+  const fontSizeOut = el('fontSizeOut');
+  const lineHeightInput = el('lineHeightInput');
+  const lineHeightOut = el('lineHeightOut');
+  const measureInput = el('measureInput');
+  const measureOut = el('measureOut');
+  const eyelineInput = el('eyelineInput');
+  const eyelineOut = el('eyelineOut');
+  const flipXBtn = el('flipXBtn');
+  const flipYBtn = el('flipYBtn');
+  const guideToggleBtn = el('guideToggleBtn');
+  const themeDarkBtn = el('themeDarkBtn');
+  const themeOledBtn = el('themeOledBtn');
+  const themeLightBtn = el('themeLightBtn');
+  const countdownSelect = el('countdownSelect');
+  const fullscreenBtn = el('fullscreenBtn');
+  const fullscreenLabel = el('fullscreenLabel');
+  const autoDimToggle = el('autoDimToggle');
+  const wakeLockToggle = el('wakeLockToggle');
+  const wakeLockNote = el('wakeLockNote');
+  const countdownOverlay = el('countdownOverlay');
+  const countdownDigit = el('countdownDigit');
+  const countdownCircle = el('countdownCircle');
+  const hudPill = el('hudPill');
+  const toastBar = el('toastBar');
+  const toastText = el('toastText');
+  const undoDeleteBtn = el('undoDeleteBtn');
+  const errorBar = el('errorBar');
+  const errorReloadBtn = el('errorReloadBtn');
+  const errorResetBtn = el('errorResetBtn');
+  const editorPanel = el('editorPanel');
+  const scriptSelect = el('scriptSelect');
+  const newScriptBtn = el('newScriptBtn');
+  const renameScriptBtn = el('renameScriptBtn');
+  const deleteScriptBtn = el('deleteScriptBtn');
+  const renameRow = el('renameRow');
+  const renameInput = el('renameInput');
+  const saveRenameBtn = el('saveRenameBtn');
+  const cancelRenameBtn = el('cancelRenameBtn');
+  const scriptInput = el('scriptInput');
+  const editorStats = el('editorStats');
+  const saveState = el('saveState');
+  const importBtn = el('importBtn');
+  const importFile = el('importFile');
+  const exportBtn = el('exportBtn');
+  const copyScriptBtn = el('copyScriptBtn');
+  const doneEditBtn = el('doneEditBtn');
+  const moreAppsLink = el('moreAppsLink');
+
+  // Populate language dropdown
+  languageSelect.add(new Option('', 'auto'));
+  for (const [code, dict] of Object.entries(messages)) {
+    languageSelect.add(new Option(dict.name, code));
+  }
+
+  // Expose busy state so installed PWA updater never reloads mid-take.
+  window.isPromptBusy = () => isPlaying || Boolean(countdownTimer) || !editorPanel.hidden;
+
+  function activeScript() {
+    return scriptsState.items.find(s => s.id === scriptsState.activeId) || scriptsState.items[0];
+  }
+
+  function savePrefs() {
+    prefs.schemaVersion = SCHEMA_VERSION;
+    writeJson(PREFS_KEY, prefs);
+  }
+
+  function saveScripts() {
+    scriptsState.schemaVersion = SCHEMA_VERSION;
+    storageOk = writeJson(SCRIPTS_KEY, scriptsState);
+    if (saveState) {
+      saveState.textContent = storageOk ? t('savedStatus') : t('saveFailed');
+    }
+  }
+
+  // Safe rich text helper: renders **bold** markers using DOM text and strong nodes.
+  function setRichText(node, text) {
+    node.replaceChildren();
+    const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+    for (const part of parts) {
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const strong = document.createElement('strong');
+        strong.textContent = part.slice(2, -2);
+        node.append(strong);
+      } else if (part) {
+        node.append(document.createTextNode(part));
+      }
+    }
+  }
+
+  function formatDuration(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    const hrs = Math.floor(s / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    const secs = s % 60;
+    if (hrs > 0) {
+      return `${String(hrs)}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  function countTextUnits(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return { cjk: 0, words: 0, total: 0 };
+    const cjk = (trimmed.match(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/g) || []).length;
+    const latin = trimmed.replace(/[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\uac00-\ud7af]/g, ' ');
+    const words = latin.trim() ? latin.trim().split(/\s+/).length : 0;
+    return { cjk, words, total: cjk + words };
+  }
+
+  function updateEditorStats() {
+    const text = scriptInput.value;
+    const units = countTextUnits(text);
+    const estSeconds = maxScroll > 0 && editorPanel.hidden
+      ? maxScroll / prefs.speed
+      : Math.max(0, scriptInput.value.split('\n').length * (prefs.fontSize * prefs.lineHeight) / Math.max(10, prefs.speed));
+    // Better estimate when editing: estimate rendered lines from current width
+    const approxCharsPerLine = Math.max(12, Math.floor((window.innerWidth * (prefs.measure / 100)) / (prefs.fontSize * 0.65)));
+    let lines = 0;
+    for (const para of text.split(/\r?\n/)) {
+      if (!para.trim()) { lines += 0.78; continue; }
+      lines += Math.max(1, Math.ceil(para.length / approxCharsPerLine));
+    }
+    const approxPx = lines * prefs.fontSize * prefs.lineHeight;
+    const secs = approxPx > 0 ? approxPx / Math.max(10, prefs.speed) : estSeconds;
+    const unitLabel = currentLangCode() === 'zh-TW' && units.cjk >= units.words
+      ? `${units.cjk + units.words} ${t('charsLabel')}`
+      : `${units.total} ${t('wordsLabel')}`;
+    editorStats.textContent = `${unitLabel} · ${t('estLabel')} ${formatDuration(secs)}`;
+  }
+
+  function renderScriptToStage() {
+    const current = activeScript();
+    const raw = (current?.body || '').replaceAll('\r\n', '\n');
+    const blocks = raw.split(/\n{2,}/);
+    scriptText.replaceChildren();
+    if (!raw.trim()) {
+      const p = document.createElement('p');
+      p.textContent = t('scriptPlaceholder');
+      p.style.opacity = '0.45';
+      scriptText.append(p);
+    } else {
+      for (const block of blocks) {
+        const p = document.createElement('p');
+        p.textContent = block;
+        scriptText.append(p);
+      }
+    }
+    measureStage();
+    applyScrollTransform();
+  }
+
+  function focusOffsetPx() {
+    return (stage.clientHeight || window.innerHeight) * (prefs.eyeline / 100);
+  }
+
+  function measureStage() {
+    const singleLine = Math.max(32, prefs.fontSize * prefs.lineHeight);
+    maxScroll = Math.max(0, scriptText.scrollHeight - singleLine);
+    if (scrollPos > maxScroll) scrollPos = maxScroll;
+    if (scrollPos < 0) scrollPos = 0;
+  }
+
+  function applyScrollTransform() {
+    const focusPx = focusOffsetPx();
+    const firstLineHalf = prefs.fontSize * prefs.lineHeight * 0.52;
+    const y = focusPx - firstLineHalf - scrollPos;
+    scriptTrack.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
+
+    const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollPos / maxScroll)) : 0;
+    progressBar.style.transform = `scaleX(${ratio.toFixed(4)})`;
+
+    const remainingPx = Math.max(0, maxScroll - scrollPos);
+    const remainingSec = remainingPx / Math.max(10, prefs.speed);
+    timeLeftOut.textContent = formatDuration(remainingSec);
+  }
+
+  function applyPrefsToDOM() {
+    const root = document.documentElement;
+    root.dataset.theme = prefs.theme;
+    root.style.setProperty('--script-size', prefs.fontSize + 'px');
+    root.style.setProperty('--script-lh', String(prefs.lineHeight));
+    root.style.setProperty('--measure', prefs.measure + '%');
+    root.style.setProperty('--focus-y', prefs.eyeline + '%');
+    root.style.setProperty('--fx', prefs.flipX ? '-1' : '1');
+    root.style.setProperty('--fy', prefs.flipY ? '-1' : '1');
+    guideBand.classList.toggle('guide-hidden', !prefs.guide);
+
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', prefs.theme === 'light' ? '#f4f1ea' : prefs.theme === 'oled' ? '#000000' : '#0c0d10');
+    }
+
+    speedSlider.value = String(prefs.speed);
+    speedReadout.textContent = `${prefs.speed} ${t('speedUnit')}`;
+    fontSizeInput.value = String(prefs.fontSize);
+    fontSizeOut.textContent = `${prefs.fontSize} px`;
+    lineHeightInput.value = String(prefs.lineHeight);
+    lineHeightOut.textContent = prefs.lineHeight.toFixed(2);
+    measureInput.value = String(prefs.measure);
+    measureOut.textContent = `${prefs.measure}%`;
+    eyelineInput.value = String(prefs.eyeline);
+    eyelineOut.textContent = `${prefs.eyeline}%`;
+    flipXBtn.setAttribute('aria-pressed', String(prefs.flipX));
+    flipYBtn.setAttribute('aria-pressed', String(prefs.flipY));
+    guideToggleBtn.setAttribute('aria-pressed', String(prefs.guide));
+    countdownSelect.value = String(prefs.countdown);
+    autoDimToggle.checked = prefs.autoDim;
+    wakeLockToggle.checked = prefs.wakeLock;
+
+    for (const btn of [themeDarkBtn, themeOledBtn, themeLightBtn]) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.themeOpt === prefs.theme));
+    }
+
+    measureStage();
+    applyScrollTransform();
+    if (!editorPanel.hidden) updateEditorStats();
+  }
+
+  function populateScriptSelect() {
+    scriptSelect.replaceChildren();
+    for (const item of scriptsState.items) {
+      scriptSelect.add(new Option(item.title || t('untitledScript'), item.id));
+    }
+    scriptSelect.value = scriptsState.activeId;
+    deleteScriptBtn.disabled = scriptsState.items.length <= 1;
+  }
+
+  function translate() {
+    const code = currentLangCode();
+    const dict = messages[code];
+    document.documentElement.lang = code;
+    document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+    document.title = dict.appName;
+    languageSelect.options[0].textContent = dict.auto;
+    languageSelect.value = langChoice || 'auto';
+
+    el('version').textContent = RELEASE + ' · ' + dict.betaBadge;
+    languageSelect.setAttribute('aria-label', dict.language);
+    helpBtn.setAttribute('aria-label', dict.help);
+    closeHelpBtn.setAttribute('aria-label', dict.close);
+    closeSettingsBtn.setAttribute('aria-label', dict.close);
+    resetBtn.setAttribute('aria-label', dict.resetTop);
+    editBtn.setAttribute('aria-label', dict.editScript);
+    settingsBtn.setAttribute('aria-label', dict.displaySettings);
+    speedDownBtn.setAttribute('aria-label', dict.speedSlower);
+    speedUpBtn.setAttribute('aria-label', dict.speedFaster);
+    speedSlider.setAttribute('aria-label', dict.speed);
+    timeLeftOut.setAttribute('aria-label', dict.remainingLabel);
+    scriptSelect.setAttribute('aria-label', dict.scripts);
+    renameInput.setAttribute('placeholder', dict.renamePlaceholder);
+    renameInput.setAttribute('aria-label', dict.renamePlaceholder);
+    scriptInput.setAttribute('placeholder', dict.scriptPlaceholder);
+    if (moreAppsLink) moreAppsLink.setAttribute('aria-label', dict.moreAppsAria);
+
+    for (const node of document.querySelectorAll('[data-text]')) {
+      const key = node.dataset.text;
+      if (dict[key] !== undefined) node.textContent = dict[key];
+    }
+    for (const node of document.querySelectorAll('[data-rich]')) {
+      const key = node.dataset.rich;
+      if (dict[key] !== undefined) setRichText(node, dict[key]);
+    }
+
+    // Update untouched sample script text so first-time visitors see their language.
+    const current = activeScript();
+    if (current?.isSample) {
+      current.title = dict.defaultScriptTitle;
+      current.body = dict.sampleScript;
+      if (!editorPanel.hidden) scriptInput.value = current.body;
+    }
+
+    populateScriptSelect();
+    updatePlayUI();
+    updateFullscreenUI();
+    updateWakeLockNote();
+    speedReadout.textContent = `${prefs.speed} ${dict.speedUnit}`;
+    saveState.textContent = storageOk ? dict.savedStatus : dict.saveFailed;
+    renderScriptToStage();
+    if (!editorPanel.hidden) updateEditorStats();
+  }
+
+  function showHud(text) {
+    hudPill.textContent = text;
+    hudPill.hidden = false;
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => { hudPill.hidden = true; }, 1250);
+  }
+
+  function showToast(text, showUndo = false) {
+    toastText.textContent = text;
+    undoDeleteBtn.hidden = !showUndo;
+    toastBar.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastBar.hidden = true;
+      undoDeleteBtn.hidden = true;
+      deletedBackup = null;
+    }, showUndo ? 6000 : 1850);
+  }
+
+  function resetDimTimer() {
+    document.body.classList.remove('is-dimmed');
+    clearTimeout(dimTimer);
+    if (isPlaying && prefs.autoDim && settingsPanel.hidden && editorPanel.hidden && !helpDialog.open) {
+      dimTimer = setTimeout(() => {
+        if (isPlaying && prefs.autoDim && settingsPanel.hidden && editorPanel.hidden && !helpDialog.open) {
+          document.body.classList.add('is-dimmed');
+        }
+      }, 1500);
+    }
+  }
+
+  // Wake Lock API (strictly zero silent audio).
+  function updateWakeLockNote() {
+    const supported = 'wakeLock' in navigator && typeof navigator.wakeLock?.request === 'function';
+    wakeLockNote.hidden = supported;
+    if (!supported) wakeLockNote.textContent = t('wakeLockUnsupported');
+  }
+
+  async function syncWakeLock() {
+    const shouldHold = isPlaying && prefs.wakeLock && document.visibilityState === 'visible';
+    if (!shouldHold) {
+      if (wakeSentinel) {
+        const s = wakeSentinel;
+        wakeSentinel = null;
+        try { await s.release(); } catch {}
+      }
+      return;
+    }
+    if (wakeSentinel || !('wakeLock' in navigator) || typeof navigator.wakeLock?.request !== 'function') return;
+    try {
+      const sentinel = await navigator.wakeLock.request('screen');
+      wakeSentinel = sentinel;
+      sentinel.addEventListener('release', () => {
+        if (wakeSentinel === sentinel) wakeSentinel = null;
+      });
+    } catch {
+      wakeSentinel = null;
+    }
+  }
+
+  function updatePlayUI() {
+    playBtn.setAttribute('aria-pressed', String(isPlaying));
+    playBtn.setAttribute('aria-label', isPlaying ? t('pause') : t('play'));
+    playLabel.textContent = isPlaying ? t('pause') : t('play');
+    playIcon.hidden = isPlaying;
+    pauseIcon.hidden = !isPlaying;
+    stage.classList.toggle('is-paused', !isPlaying);
+  }
+
+  function stopRaf() {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    lastFrameTs = 0;
+  }
+
+  function stepFrame(ts) {
+    if (!isPlaying) { stopRaf(); return; }
+    if (!lastFrameTs) lastFrameTs = ts;
+    const dt = Math.min(0.1, Math.max(0, (ts - lastFrameTs) / 1000));
+    lastFrameTs = ts;
+
+    scrollPos += prefs.speed * dt;
+    if (scrollPos >= maxScroll) {
+      scrollPos = maxScroll;
+      applyScrollTransform();
+      setPlaying(false);
+      showHud(t('reachedEnd'));
+      return;
+    }
+    applyScrollTransform();
+    rafId = requestAnimationFrame(stepFrame);
+  }
+
+  function setPlaying(next) {
+    if (next) {
+      if (scrollPos >= maxScroll && maxScroll > 0) scrollPos = 0;
+      if (maxScroll <= 0) measureStage();
+      isPlaying = true;
+      updatePlayUI();
+      settingsPanel.hidden = true;
+      settingsBtn.setAttribute('aria-expanded', 'false');
+      resetDimTimer();
+      syncWakeLock();
+      stopRaf();
+      rafId = requestAnimationFrame(stepFrame);
+    } else {
+      isPlaying = false;
+      stopRaf();
+      updatePlayUI();
+      resetDimTimer();
+      syncWakeLock();
+    }
+  }
+
+  function cancelCountdown() {
+    if (countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = null;
+    }
+    countdownOverlay.hidden = true;
+  }
+
+  function startPlaybackWithCountdown() {
+    if (countdownTimer) { cancelCountdown(); return; }
+    if (isPlaying) { setPlaying(false); return; }
+    if (prefs.countdown <= 0) {
+      setPlaying(true);
+      return;
+    }
+    if (scrollPos >= maxScroll && maxScroll > 0) {
+      scrollPos = 0;
+      applyScrollTransform();
+    }
+    countdownTotalMs = prefs.countdown * 1000;
+    countdownDeadline = Date.now() + countdownTotalMs;
+    countdownOverlay.hidden = false;
+    settingsPanel.hidden = true;
+    settingsBtn.setAttribute('aria-expanded', 'false');
+    resetDimTimer();
+
+    const tick = () => {
+      const rem = countdownDeadline - Date.now();
+      if (rem <= 0) {
+        cancelCountdown();
+        setPlaying(true);
+        return;
+      }
+      const sec = Math.ceil(rem / 1000);
+      countdownDigit.textContent = String(sec);
+      const frac = 1 - rem / countdownTotalMs;
+      countdownCircle.style.strokeDashoffset = (RING_CIRCUMFERENCE * frac).toFixed(2);
+    };
+    tick();
+    countdownTimer = setInterval(tick, 80);
+  }
+
+  function resetToTop() {
+    cancelCountdown();
+    setPlaying(false);
+    scrollPos = 0;
+    applyScrollTransform();
+    showHud(t('hudReset'));
+  }
+
+  function adjustSpeed(delta, showFeedback = true) {
+    const next = Math.round(clamp(prefs.speed + delta, 10, 240, prefs.speed));
+    if (next === prefs.speed && !showFeedback) return;
+    prefs.speed = next;
+    speedSlider.value = String(next);
+    speedReadout.textContent = `${next} ${t('speedUnit')}`;
+    applyScrollTransform();
+    savePrefs();
+    if (showFeedback) showHud(`${next} ${t('speedUnit')}`);
+  }
+
+  function jumpByFraction(fraction) {
+    const delta = (stage.clientHeight || window.innerHeight) * fraction;
+    scrollPos = clamp(scrollPos + delta, 0, maxScroll, scrollPos);
+    applyScrollTransform();
+    resetDimTimer();
+  }
+
+  function toggleSettings(force) {
+    const show = typeof force === 'boolean' ? force : settingsPanel.hidden;
+    settingsPanel.hidden = !show;
+    settingsBtn.setAttribute('aria-expanded', String(show));
+    resetDimTimer();
+  }
+
+  function updateFullscreenUI() {
+    const canFs = Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
+    fullscreenBtn.disabled = !canFs;
+    const isFs = Boolean(document.fullscreenElement);
+    fullscreenLabel.textContent = isFs ? t('exitFullscreen') : t('fullscreen');
+    if (!canFs) fullscreenBtn.title = t('fullscreenUnsupported');
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    } catch {
+      showToast(t('fullscreenUnsupported'));
+    }
+    updateFullscreenUI();
+  }
+
+  function openEditor() {
+    cancelCountdown();
+    setPlaying(false);
+    toggleSettings(false);
+    const current = activeScript();
+    populateScriptSelect();
+    scriptInput.value = current.body;
+    renameRow.hidden = true;
+    editorPanel.hidden = false;
+    updateEditorStats();
+    scriptInput.focus({ preventScroll: true });
+  }
+
+  function closeEditor() {
+    clearTimeout(inputDebounce);
+    const current = activeScript();
+    if (current && scriptInput.value !== current.body) {
+      current.body = scriptInput.value;
+      current.isSample = false;
+      current.updatedAt = Date.now();
+      saveScripts();
+    }
+    editorPanel.hidden = true;
+    renderScriptToStage();
+    resetDimTimer();
+  }
+
+  // Event bindings: header & controls
+  languageSelect.onchange = () => {
+    langChoice = matchLanguage(languageSelect.value);
+    if (langChoice) writeRaw(LANG_KEY, langChoice);
+    else removeRaw(LANG_KEY);
+    if (location.protocol !== 'file:') {
+      try {
+        const url = new URL(location.href);
+        url.searchParams.delete('lang');
+        history.replaceState(null, '', url);
+      } catch {}
+    }
+    translate();
+  };
+  window.addEventListener('languagechange', () => { if (!langChoice) translate(); });
+
+  helpBtn.onclick = () => {
+    cancelCountdown();
+    if (isPlaying) setPlaying(false);
+    shareStatus.textContent = '';
+    helpDialog.showModal();
+  };
+
+  shareBtn.onclick = async () => {
+    const shareData = { title: t('appName'), url: CANONICAL_URL };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (err) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(CANONICAL_URL);
+      shareStatus.textContent = t('shareCopied');
+      showToast(t('shareCopied'));
+    } catch {
+      shareStatus.textContent = `${t('shareFailed')} ${CANONICAL_URL}`;
+    }
+  };
+
+  playBtn.onclick = () => startPlaybackWithCountdown();
+  resetBtn.onclick = () => resetToTop();
+  editBtn.onclick = () => openEditor();
+  settingsBtn.onclick = () => toggleSettings();
+  closeSettingsBtn.onclick = () => toggleSettings(false);
+  countdownOverlay.onclick = () => cancelCountdown();
+
+  speedSlider.oninput = () => {
+    prefs.speed = Math.round(clamp(speedSlider.value, 10, 240, prefs.speed));
+    speedReadout.textContent = `${prefs.speed} ${t('speedUnit')}`;
+    applyScrollTransform();
+    resetDimTimer();
+  };
+  speedSlider.onchange = () => savePrefs();
+  speedDownBtn.onclick = () => adjustSpeed(-5);
+  speedUpBtn.onclick = () => adjustSpeed(5);
+
+  fontSizeInput.oninput = () => {
+    prefs.fontSize = Math.round(clamp(fontSizeInput.value, 24, 112, prefs.fontSize));
+    applyPrefsToDOM();
+  };
+  fontSizeInput.onchange = () => savePrefs();
+
+  lineHeightInput.oninput = () => {
+    prefs.lineHeight = Number(clamp(lineHeightInput.value, 1.2, 2.2, prefs.lineHeight).toFixed(2));
+    applyPrefsToDOM();
+  };
+  lineHeightInput.onchange = () => savePrefs();
+
+  measureInput.oninput = () => {
+    prefs.measure = Math.round(clamp(measureInput.value, 45, 96, prefs.measure));
+    applyPrefsToDOM();
+  };
+  measureInput.onchange = () => savePrefs();
+
+  eyelineInput.oninput = () => {
+    prefs.eyeline = Math.round(clamp(eyelineInput.value, 18, 65, prefs.eyeline));
+    applyPrefsToDOM();
+  };
+  eyelineInput.onchange = () => savePrefs();
+
+  flipXBtn.onclick = () => {
+    prefs.flipX = !prefs.flipX;
+    applyPrefsToDOM();
+    savePrefs();
+    showHud(prefs.flipX ? t('hudMirrorHOn') : t('hudMirrorHOff'));
+  };
+  flipYBtn.onclick = () => {
+    prefs.flipY = !prefs.flipY;
+    applyPrefsToDOM();
+    savePrefs();
+    showHud(prefs.flipY ? t('hudMirrorVOn') : t('hudMirrorVOff'));
+  };
+  guideToggleBtn.onclick = () => {
+    prefs.guide = !prefs.guide;
+    applyPrefsToDOM();
+    savePrefs();
+    showHud(prefs.guide ? t('hudGuideOn') : t('hudGuideOff'));
+  };
+
+  for (const btn of [themeDarkBtn, themeOledBtn, themeLightBtn]) {
+    btn.onclick = () => {
+      prefs.theme = btn.dataset.themeOpt;
+      applyPrefsToDOM();
+      savePrefs();
+    };
+  }
+
+  countdownSelect.onchange = () => {
+    prefs.countdown = Number(countdownSelect.value) || 0;
+    savePrefs();
+  };
+  autoDimToggle.onchange = () => {
+    prefs.autoDim = autoDimToggle.checked;
+    savePrefs();
+    resetDimTimer();
+  };
+  wakeLockToggle.onchange = () => {
+    prefs.wakeLock = wakeLockToggle.checked;
+    savePrefs();
+    syncWakeLock();
+  };
+  fullscreenBtn.onclick = () => toggleFullscreen();
+  document.addEventListener('fullscreenchange', updateFullscreenUI);
+
+  // Stage pointer/touch/wheel interactions
+  stage.addEventListener('wheel', event => {
+    if (helpDialog.open || !editorPanel.hidden) return;
+    event.preventDefault();
+    const dir = prefs.flipY ? -1 : 1;
+    scrollPos = clamp(scrollPos + event.deltaY * dir, 0, maxScroll, scrollPos);
+    applyScrollTransform();
+    resetDimTimer();
+  }, { passive: false });
+
+  stage.addEventListener('pointerdown', event => {
+    if (event.button && event.button !== 0) return;
+    resetDimTimer();
+    if (!settingsPanel.hidden) return;
+    dragState = {
+      id: event.pointerId,
+      type: event.pointerType,
+      startX: event.clientX,
+      startY: event.clientY,
+      lastY: event.clientY,
+      moved: 0
+    };
+  });
+
+  stage.addEventListener('pointermove', event => {
+    resetDimTimer();
+    if (!dragState || dragState.id !== event.pointerId) return;
+    const dx = event.clientX - dragState.startX;
+    const dy = event.clientY - dragState.lastY;
+    const total = Math.hypot(dx, event.clientY - dragState.startY);
+    dragState.moved = Math.max(dragState.moved, total);
+    if (dragState.type === 'touch' || dragState.type === 'pen') {
+      if (total > 8) {
+        const dir = prefs.flipY ? 1 : -1;
+        scrollPos = clamp(scrollPos + dy * dir, 0, maxScroll, scrollPos);
+        applyScrollTransform();
+      }
+    }
+    dragState.lastY = event.clientY;
+  });
+
+  stage.addEventListener('pointerup', event => {
+    if (!dragState || dragState.id !== event.pointerId) return;
+    const wasTap = dragState.moved < 8;
+    dragState = null;
+    if (!wasTap) {
+      suppressClickUntil = Date.now() + 260;
+      return;
+    }
+    if (!settingsPanel.hidden) {
+      toggleSettings(false);
+      suppressClickUntil = Date.now() + 180;
+    }
+  });
+
+  stage.addEventListener('pointercancel', () => { dragState = null; });
+
+  stage.addEventListener('click', () => {
+    if (Date.now() < suppressClickUntil) return;
+    const sel = window.getSelection?.()?.toString() || '';
+    if (sel.trim().length > 0) return;
+    if (helpDialog.open || !editorPanel.hidden) return;
+    startPlaybackWithCountdown();
+  });
+
+  document.addEventListener('pointermove', () => { if (isPlaying) resetDimTimer(); }, { passive: true });
+
+  // Editor events
+  scriptSelect.onchange = () => {
+    const prev = activeScript();
+    if (prev && scriptInput.value !== prev.body) {
+      prev.body = scriptInput.value;
+      prev.isSample = false;
+      prev.updatedAt = Date.now();
+    }
+    scriptsState.activeId = scriptSelect.value;
+    saveScripts();
+    scriptInput.value = activeScript().body;
+    scrollPos = 0;
+    updateEditorStats();
+    renderScriptToStage();
+  };
+
+  scriptInput.oninput = () => {
+    const current = activeScript();
+    current.body = scriptInput.value;
+    current.isSample = false;
+    current.updatedAt = Date.now();
+    updateEditorStats();
+    clearTimeout(inputDebounce);
+    inputDebounce = setTimeout(() => { saveScripts(); }, 250);
+  };
+
+  newScriptBtn.onclick = () => {
+    const count = scriptsState.items.length + 1;
+    const item = {
+      id: makeId(),
+      title: `${t('untitledScript')} ${count}`,
+      body: '',
+      isSample: false,
+      updatedAt: Date.now()
+    };
+    scriptsState.items.push(item);
+    scriptsState.activeId = item.id;
+    saveScripts();
+    populateScriptSelect();
+    scriptInput.value = '';
+    scrollPos = 0;
+    updateEditorStats();
+    scriptInput.focus({ preventScroll: true });
+  };
+
+  renameScriptBtn.onclick = () => {
+    renameInput.value = activeScript().title;
+    renameRow.hidden = false;
+    renameInput.focus({ preventScroll: true });
+    renameInput.select();
+  };
+
+  function commitRename() {
+    const nextTitle = renameInput.value.trim().slice(0, 80);
+    if (nextTitle) {
+      const current = activeScript();
+      current.title = nextTitle;
+      current.isSample = false;
+      current.updatedAt = Date.now();
+      saveScripts();
+      populateScriptSelect();
+    }
+    renameRow.hidden = true;
+  }
+  saveRenameBtn.onclick = () => commitRename();
+  cancelRenameBtn.onclick = () => { renameRow.hidden = true; };
+  renameInput.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); commitRename(); }
+    if (event.key === 'Escape') { event.preventDefault(); renameRow.hidden = true; }
+  });
+
+  deleteScriptBtn.onclick = () => {
+    if (scriptsState.items.length <= 1) {
+      showToast(t('needOneScript'));
+      return;
+    }
+    const idx = scriptsState.items.findIndex(s => s.id === scriptsState.activeId);
+    if (idx < 0) return;
+    deletedBackup = { item: scriptsState.items[idx], index: idx };
+    scriptsState.items.splice(idx, 1);
+    scriptsState.activeId = scriptsState.items[Math.max(0, idx - 1)].id;
+    saveScripts();
+    populateScriptSelect();
+    scriptInput.value = activeScript().body;
+    scrollPos = 0;
+    updateEditorStats();
+    renderScriptToStage();
+    showToast(t('deletedToast'), true);
+  };
+
+  undoDeleteBtn.onclick = () => {
+    if (!deletedBackup) return;
+    const insertAt = Math.min(deletedBackup.index, scriptsState.items.length);
+    scriptsState.items.splice(insertAt, 0, deletedBackup.item);
+    scriptsState.activeId = deletedBackup.item.id;
+    deletedBackup = null;
+    clearTimeout(toastTimer);
+    toastBar.hidden = true;
+    undoDeleteBtn.hidden = true;
+    saveScripts();
+    populateScriptSelect();
+    scriptInput.value = activeScript().body;
+    updateEditorStats();
+    renderScriptToStage();
+  };
+
+  importBtn.onclick = () => importFile.click();
+  importFile.onchange = async () => {
+    const file = importFile.files?.[0];
+    importFile.value = '';
+    if (!file) return;
+    try {
+      const content = await file.text();
+      const title = file.name.replace(/\.(?:txt|md|markdown)$/i, '').trim().slice(0, 80) || t('untitledScript');
+      const item = { id: makeId(), title, body: content, isSample: false, updatedAt: Date.now() };
+      scriptsState.items.push(item);
+      scriptsState.activeId = item.id;
+      saveScripts();
+      populateScriptSelect();
+      scriptInput.value = content;
+      scrollPos = 0;
+      updateEditorStats();
+      renderScriptToStage();
+      showToast(t('imported'));
+    } catch {
+      showToast(t('importError'));
+    }
+  };
+
+  exportBtn.onclick = () => {
+    const current = activeScript();
+    const text = scriptInput.value;
+    const safeName = (current.title || 'script').replace(/[\\/:*?"<>|]+/g, '-').slice(0, 60) || 'script';
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.setAttribute('download', safeName + '.txt');
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  copyScriptBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(scriptInput.value);
+      showToast(t('copied'));
+    } catch {
+      scriptInput.select();
+      showToast(t('shareFailed'));
+    }
+  };
+
+  doneEditBtn.onclick = () => closeEditor();
+
+  // Keyboard / Bluetooth remote / USB foot-pedal shortcuts
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const tag = event.target?.tagName;
+    const typing = tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'SELECT' || event.target?.isContentEditable;
+
+    if (event.key === 'Escape') {
+      if (helpDialog.open) return; // native dialog handles Esc
+      if (!editorPanel.hidden && renameRow.hidden) { event.preventDefault(); closeEditor(); return; }
+      if (!settingsPanel.hidden) { event.preventDefault(); toggleSettings(false); return; }
+      if (countdownTimer) { event.preventDefault(); cancelCountdown(); return; }
+      if (isPlaying) { event.preventDefault(); setPlaying(false); return; }
+      return;
+    }
+
+    if (typing || helpDialog.open) return;
+    if (!editorPanel.hidden) return;
+
+    const key = event.key;
+    if (key === '?') {
+      event.preventDefault();
+      helpBtn.click();
+      return;
+    }
+    if (key === ' ' || key === 'k' || key === 'K' || key === 'MediaPlayPause') {
+      if (tag === 'BUTTON' && key === ' ') return; // allow activating focused button naturally
+      event.preventDefault();
+      startPlaybackWithCountdown();
+      return;
+    }
+    if (key === 'ArrowUp' || key === ']' || key === '+' || key === '=') {
+      event.preventDefault();
+      adjustSpeed(event.shiftKey ? 15 : 5);
+      return;
+    }
+    if (key === 'ArrowDown' || key === '[' || key === '-') {
+      event.preventDefault();
+      adjustSpeed(event.shiftKey ? -15 : -5);
+      return;
+    }
+    if (key === 'ArrowLeft' || key === 'PageUp') {
+      event.preventDefault();
+      jumpByFraction(-0.18);
+      return;
+    }
+    if (key === 'ArrowRight' || key === 'PageDown') {
+      event.preventDefault();
+      jumpByFraction(0.18);
+      return;
+    }
+    if (key === 'Home' || key === 'r' || key === 'R') {
+      event.preventDefault();
+      resetToTop();
+      return;
+    }
+    if (key === 'End') {
+      event.preventDefault();
+      scrollPos = maxScroll;
+      applyScrollTransform();
+      return;
+    }
+    if (key === 'h' || key === 'H') {
+      event.preventDefault();
+      flipXBtn.click();
+      return;
+    }
+    if (key === 'v' || key === 'V') {
+      event.preventDefault();
+      flipYBtn.click();
+      return;
+    }
+    if (key === 'g' || key === 'G') {
+      event.preventDefault();
+      guideToggleBtn.click();
+      return;
+    }
+    if (key === 'e' || key === 'E') {
+      event.preventDefault();
+      openEditor();
+      return;
+    }
+    if (key === 'f' || key === 'F') {
+      event.preventDefault();
+      toggleFullscreen();
+    }
+  });
+
+  // Visibility & resize lifecycle
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      stopRaf();
+      syncWakeLock();
+    } else {
+      if (isPlaying) {
+        lastFrameTs = 0;
+        rafId = requestAnimationFrame(stepFrame);
+      }
+      syncWakeLock();
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    measureStage();
+    applyScrollTransform();
+    if (!editorPanel.hidden) updateEditorStats();
+  });
+
+  // Global error escape hatch
+  function showErrorBar() {
+    errorBar.hidden = false;
+  }
+  window.addEventListener('error', showErrorBar);
+  window.addEventListener('unhandledrejection', showErrorBar);
+  errorReloadBtn.onclick = () => window.location.replace(location.href);
+  errorResetBtn.onclick = () => {
+    prefs = { ...DEFAULT_PREFS };
+    removeRaw(PREFS_KEY);
+    applyPrefsToDOM();
+    errorBar.hidden = true;
+    showToast(t('prefsReset'));
+  };
+
+  // Initial render
+  translate();
+  applyPrefsToDOM();
+  renderScriptToStage();
+  saveScripts();
+})();
+</script>
+</body>
+</html>

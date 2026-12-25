@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#0c0d10">
+  <meta name="description" content="Teleprompter — a minimal, high-contrast offline teleprompter with smooth scrolling, eyeline focus guide, mirror flip, and remote/foot-pedal shortcuts. Scripts stay strictly local.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Teleprompter">
+  <meta property="og:description" content="A minimal, high-contrast offline teleprompter with smooth scrolling, eyeline guide, mirror flip, and local-only script privacy.">
+  <meta property="og:image" content="https://peterkuo.github.io/teleprompter/icons/app-512.png">
+  <title>Teleprompter</title>
+  <!-- web:head -->
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/app-192.png">
+  <link rel="apple-touch-icon" href="./icons/app-180.png">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./version.js"></script>
+  <script defer src="./locales.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./site.js"></script>
+  <script defer src="./download.js"></script>
+  <script defer src="./versions.js"></script>
+  <!-- /web:head -->
+</head>
+<body>
+  <div id="progressBar" class="progress-bar" aria-hidden="true"></div>
+
+  <main id="stage" class="stage" aria-label="Teleprompter reading stage">
+    <div id="opticLayer" class="optic-layer">
+      <div id="guideBand" class="guide-band" aria-hidden="true">
+        <div class="guide-shade-top"></div>
+        <div class="guide-line">
+          <span class="guide-tri guide-tri-left"></span>
+          <span class="guide-rule"></span>
+          <span class="guide-tri guide-tri-right"></span>
+        </div>
+        <div class="guide-shade-bottom"></div>
+      </div>
+      <div id="scriptTrack" class="script-track">
+        <article id="scriptText" class="script-text" dir="auto"></article>
+      </div>
+    </div>
+  </main>
+
+  <header id="topBar" class="top-bar">
+    <div class="brand-group">
+      <strong id="appTitle" data-text="appName">Teleprompter</strong>
+      <span class="version-wrap" dir="ltr">
+        <small id="version">v001 · Beta</small>
+        <small class="byline">by TaiOne</small>
+      </span>
+    </div>
+    <div class="header-actions">
+      <select id="language" aria-label="Language"></select>
+      <button id="help" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+    </div>
+  </header>
+
+  <div id="countdownOverlay" class="countdown-overlay" hidden role="status" aria-live="assertive">
+    <div class="countdown-ring">
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="ring-track" cx="60" cy="60" r="52"></circle>
+        <circle id="countdownCircle" class="ring-fill" cx="60" cy="60" r="52"></circle>
+      </svg>
+      <span id="countdownDigit" class="countdown-digit" dir="ltr">3</span>
+    </div>
+    <p class="countdown-hint" data-text="cancelCountdown">Tap or press Esc to cancel</p>
+  </div>
+
+  <div id="hudPill" class="hud-pill" role="status" aria-live="polite" hidden></div>
+
+  <div id="toastBar" class="toast-bar" role="status" aria-live="polite" hidden>
+    <span id="toastText"></span>
+    <button id="undoDeleteBtn" type="button" data-text="undo" hidden>Undo</button>
+  </div>
+
+  <div id="errorBar" class="error-bar" role="alert" hidden>
+    <span data-text="errorNotice">Something went wrong. You can reload or reset display settings (scripts stay intact).</span>
+    <div class="error-actions">
+      <button id="errorResetBtn" type="button" data-text="resetPrefsBtn">Reset settings</button>
+      <button id="errorReloadBtn" type="button" data-text="reloadBtn">Reload</button>
+    </div>
+  </div>
+
+  <section id="settingsPanel" class="settings-panel" aria-label="Display settings" hidden>
+    <div class="sheet-head">
+      <h2 data-text="displaySettings">Display settings</h2>
+      <button id="closeSettingsBtn" type="button" class="icon-btn" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <div class="sheet-grid">
+      <label class="field">
+        <span class="field-top"><span data-text="fontSize">Font size</span><output id="fontSizeOut" dir="ltr">52 px</output></span>
+        <input id="fontSizeInput" type="range" min="24" max="112" step="1" value="52">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="lineHeight">Line spacing</span><output id="lineHeightOut" dir="ltr">1.55</output></span>
+        <input id="lineHeightInput" type="range" min="1.2" max="2.2" step="0.05" value="1.55">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="measureWidth">Reading width</span><output id="measureOut" dir="ltr">76%</output></span>
+        <input id="measureInput" type="range" min="45" max="96" step="1" value="76">
+      </label>
+
+      <label class="field">
+        <span class="field-top"><span data-text="eyelinePos">Focus guide height</span><output id="eyelineOut" dir="ltr">35%</output></span>
+        <input id="eyelineInput" type="range" min="18" max="65" step="1" value="35">
+      </label>
+
+      <div class="field">
+        <span class="field-label" data-text="mirrorFlip">Mirror flip (beamsplitter)</span>
+        <div class="seg-row">
+          <button id="flipXBtn" type="button" class="seg-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M4 7l5 5-5 5V7zM20 7l-5 5 5 5V7z"/></svg>
+            <span data-text="flipX">Mirror H</span>
+          </button>
+          <button id="flipYBtn" type="button" class="seg-btn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M7 4l5 5 5-5H7zM7 20l5-5 5 5H7z"/></svg>
+            <span data-text="flipY">Flip V</span>
+          </button>
+          <button id="guideToggleBtn" type="button" class="seg-btn" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M6 8l-3 4 3 4M18 8l3 4-3 4"/></svg>
+            <span data-text="focusGuide">Focus guide line</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="field-label" data-text="theme">Backdrop</span>
+        <div class="seg-row">
+          <button id="themeDarkBtn" type="button" class="seg-btn" data-theme-opt="dark" aria-pressed="true" data-text="themeDark">Obsidian</button>
+          <button id="themeOledBtn" type="button" class="seg-btn" data-theme-opt="oled" aria-pressed="false" data-text="themeOled">OLED black</button>
+          <button id="themeLightBtn" type="button" class="seg-btn" data-theme-opt="light" aria-pressed="false" data-text="themeLight">Paper</button>
+        </div>
+      </div>
+
+      <div class="field-row">
+        <label class="inline-select">
+          <span data-text="countdownLabel">Countdown</span>
+          <select id="countdownSelect">
+            <option value="0" data-text="countdownOff">Off</option>
+            <option value="3">3s</option>
+            <option value="5">5s</option>
+            <option value="10">10s</option>
+          </select>
+        </label>
+        <button id="fullscreenBtn" type="button" class="seg-btn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+          <span id="fullscreenLabel" data-text="fullscreen">Fullscreen</span>
+        </button>
+      </div>
+
+      <div class="toggle-list">
+        <label class="toggle-row">
+          <input id="autoDimToggle" type="checkbox" checked>
+          <span data-text="autoDim">Auto-dim controls while playing</span>
+        </label>
+        <label class="toggle-row">
+          <input id="wakeLockToggle" type="checkbox" checked>
+          <span>
+            <span data-text="wakeLock">Keep screen awake while playing</span>
+            <small id="wakeLockNote" class="inline-note" hidden></small>
+          </span>
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <nav id="dock" class="dock" aria-label="Teleprompter controls">
+    <div class="dock-speed">
+      <button id="speedDownBtn" type="button" class="icon-btn" aria-label="Slower">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <input id="speedSlider" type="range" min="10" max="240" step="1" value="60" aria-label="Scroll speed">
+      <button id="speedUpBtn" type="button" class="icon-btn" aria-label="Faster">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <div class="telemetry" dir="ltr">
+        <output id="speedReadout" class="speed-out">60 px/s</output>
+        <span class="telemetry-sep" aria-hidden="true">·</span>
+        <output id="timeLeft" class="time-out" aria-label="Est. remaining">00:00</output>
+      </div>
+    </div>
+
+    <div class="dock-actions">
+      <button id="resetBtn" type="button" class="icon-btn" aria-label="Back to top">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6V6z"/></svg>
+      </button>
+      <button id="playBtn" type="button" class="play-btn" aria-label="Play" aria-pressed="false">
+        <svg id="playIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7V5z" fill="currentColor" stroke="none"/></svg>
+        <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/></svg>
+        <span id="playLabel" data-text="play">Play</span>
+      </button>
+      <button id="editBtn" type="button" class="icon-btn" aria-label="Edit script">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 6l4 4"/></svg>
+      </button>
+      <button id="settingsBtn" type="button" class="icon-btn" aria-label="Display settings" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M14 5v4M4 12h4M12 12h8M8 10v4M4 17h12M20 17h0M16 15v4"/></svg>
+      </button>
+    </div>
+  </nav>
+
+  <section id="editorPanel" class="editor-panel" aria-label="Edit script" hidden>
+    <div class="editor-shell">
+      <div class="editor-head">
+        <div class="script-picker">
+          <select id="scriptSelect" aria-label="Scripts"></select>
+          <button id="newScriptBtn" type="button" class="chip-btn" data-text="newScript">New</button>
+          <button id="renameScriptBtn" type="button" class="chip-btn" data-text="renameScript">Rename</button>
+          <button id="deleteScriptBtn" type="button" class="chip-btn danger-btn" data-text="deleteScript">Delete</button>
+        </div>
+        <div class="privacy-note" data-text="editorPrivacy">Saved locally in this browser · Never uploaded</div>
+      </div>
+
+      <div id="renameRow" class="rename-row" hidden>
+        <input id="renameInput" type="text" maxlength="80" placeholder="Script title" aria-label="Script title">
+        <button id="saveRenameBtn" type="button" class="chip-btn primary-chip" data-text="saveName">Save</button>
+        <button id="cancelRenameBtn" type="button" class="chip-btn" data-text="cancel">Cancel</button>
+      </div>
+
+      <textarea id="scriptInput" spellcheck="false" aria-label="Script text" placeholder="Paste or type your script here."></textarea>
+
+      <div class="editor-foot">
+        <div class="editor-meta" dir="ltr">
+          <output id="editorStats">0 words · est. 00:00</output>
+          <span id="saveState" class="save-state" data-text="savedStatus">Saved locally</span>
+        </div>
+        <div class="editor-tools">
+          <input id="importFile" type="file" accept=".txt,.md,text/plain,text/markdown" hidden>
+          <button id="importBtn" type="button" class="chip-btn" data-text="importFile">Import .txt / .md</button>
+          <button id="exportBtn" type="button" class="chip-btn" data-text="exportFile">Export .txt</button>
+          <button id="copyScriptBtn" type="button" class="chip-btn" data-text="copyScript">Copy</button>
+          <button id="doneEditBtn" type="button" class="done-btn" data-text="doneEdit">Done</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <dialog id="helpDialog" aria-labelledby="guide">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" aria-label="Close">×</button>
+    </form>
+
+    <div class="share-card">
+      <div>
+        <strong data-text="shareTitle">Share this tool</strong>
+        <p data-text="shareHint">Shares only the public app link. Your scripts stay privately on your device.</p>
+      </div>
+      <button id="shareBtn" type="button" class="chip-btn primary-chip" data-text="shareBtn">Share link</button>
+    </div>
+    <span id="shareStatus" class="share-status" role="status" aria-live="polite"></span>
+
+    <section class="help-section">
+      <h3 data-text="helpControlsTitle">Controls & remote</h3>
+      <p data-rich="helpControlsBody"></p>
+      <p data-rich="helpShortcutsBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpMirrorTitle">Beamsplitter & camera rig</h3>
+      <p data-rich="helpMirrorBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpPrivacyTitle">Privacy & local scripts</h3>
+      <p data-rich="helpPrivacyBody"></p>
+    </section>
+
+    <section class="help-section">
+      <h3 data-text="helpNoteTitle">Beta notes</h3>
+      <p data-rich="helpNoteBody"></p>
+    </section>
+
+    <!-- web:install -->
+    <button id="update" type="button" data-text="checkUpdate" hidden>Check for updates and install</button>
+    <p data-text="browserUpdates"></p>
+    <span id="updateStatus" role="status"></span>
+    <a id="offline" href="./offline.html" download="teleprompter.html">
+      <span data-text="download">Download offline HTML</span> <small dir="ltr">Ctrl+S · ⌘S</small>
+    </a>
+    <p data-text="downloadHelp"></p>
+    <details id="versions">
+      <summary data-text="pastTitle">Version history</summary>
+      <div class="current-version"><span data-text="pastCurrent">Current version</span> <bdi id="activeVersion" dir="ltr"></bdi></div>
+      <p data-text="pastHint"></p>
+      <p id="versionNotice" role="status" hidden></p>
+      <ul id="pastVersions"></ul>
+      <button id="allVersions" type="button" data-text="pastAll" hidden>Show all versions</button>
+    </details>
+    <h3>iPhone / iPad</h3>
+    <p data-text="installApple"></p>
+    <h3>Android</h3>
+    <p data-text="installAndroid"></p>
+    <!-- /web:install -->
+
+    <footer>
+      <p data-text="author"></p>
+      <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
+      <!-- web:more -->
+      <p class="more-apps"><a id="moreAppsLink" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="moreApps">More apps by TaiOne ↗</a></p>
+      <!-- /web:more -->
+    </footer>
+  </dialog>
+</body>
+</html>
