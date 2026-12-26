@@ -152,7 +152,10 @@
   let countdownTimer = null;
   let countdownDeadline = 0;
   let countdownTotalMs = 0;
-  let deletedBackup = null;
+  let undoAction = null;
+  let editorOpenedBody = '';
+  let editorOpenedId = '';
+  let currentScriptUnits = 0;
   let wakeSentinel = null;
   let storageOk = true;
   let dragState = null;
@@ -319,9 +322,48 @@
     editorStats.textContent = `${unitLabel} · ${t('estLabel')} ${formatDuration(secs)}`;
   }
 
+  function renderCueText(node, text) {
+    node.replaceChildren();
+    const parts = String(text || '').split(/(\*\*[^*\n]+\*\*|\[[^\]\n]{1,24}\]|【[^】\n]{1,24}】)/g);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const strong = document.createElement('strong');
+        strong.className = 'cue-emphasis';
+        strong.textContent = part.slice(2, -2);
+        node.append(strong);
+      } else if (
+        (part.startsWith('[') && part.endsWith(']') && part.length > 2) ||
+        (part.startsWith('【') && part.endsWith('】') && part.length > 2)
+      ) {
+        const span = document.createElement('span');
+        span.className = 'cue-marker';
+        span.textContent = part;
+        node.append(span);
+      } else {
+        node.append(document.createTextNode(part));
+      }
+    }
+  }
+
+  function computePaceWpm() {
+    if (maxScroll <= 0 || currentScriptUnits <= 0) return 0;
+    const totalSec = maxScroll / Math.max(10, prefs.speed);
+    if (totalSec <= 0) return 0;
+    return Math.max(1, Math.min(9999, Math.round(currentScriptUnits / (totalSec / 60))));
+  }
+
+  function updateSpeedReadout() {
+    const rawSpeed = `${prefs.speed} ${t('speedUnit')}`;
+    const wpm = computePaceWpm();
+    speedReadout.textContent = wpm > 0 ? `~${wpm} ${t('paceUnit')}` : rawSpeed;
+    speedReadout.title = rawSpeed;
+  }
+
   function renderScriptToStage() {
     const current = activeScript();
     const raw = (current?.body || '').replaceAll('\r\n', '\n');
+    currentScriptUnits = countTextUnits(raw).total;
     const blocks = raw.split(/\n{2,}/);
     scriptText.replaceChildren();
     if (!raw.trim()) {
@@ -332,12 +374,13 @@
     } else {
       for (const block of blocks) {
         const p = document.createElement('p');
-        p.textContent = block;
+        renderCueText(p, block);
         scriptText.append(p);
       }
     }
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
   }
 
   function focusOffsetPx() {
@@ -352,9 +395,11 @@
   }
 
   function applyScrollTransform() {
+    const stageH = stage.clientHeight || window.innerHeight;
     const focusPx = focusOffsetPx();
+    const anchorPx = prefs.flipY ? (stageH - focusPx) : focusPx;
     const firstLineHalf = prefs.fontSize * prefs.lineHeight * 0.52;
-    const y = focusPx - firstLineHalf - scrollPos;
+    const y = anchorPx - firstLineHalf - scrollPos;
     scriptTrack.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
 
     const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollPos / maxScroll)) : 0;
@@ -404,6 +449,7 @@
 
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
     if (!editorPanel.hidden) updateEditorStats();
   }
 
@@ -464,7 +510,6 @@
     updatePlayUI();
     updateFullscreenUI();
     updateWakeLockNote();
-    speedReadout.textContent = `${prefs.speed} ${dict.speedUnit}`;
     saveState.textContent = storageOk ? dict.savedStatus : dict.saveFailed;
     renderScriptToStage();
     if (!editorPanel.hidden) updateEditorStats();
@@ -477,16 +522,27 @@
     hudTimer = setTimeout(() => { hudPill.hidden = true; }, 1250);
   }
 
-  function showToast(text, showUndo = false) {
-    toastText.textContent = text;
-    undoDeleteBtn.hidden = !showUndo;
-    toastBar.hidden = false;
+  function hideToast() {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastBar.hidden = true;
-      undoDeleteBtn.hidden = true;
-      deletedBackup = null;
-    }, showUndo ? 6000 : 1850);
+    if (typeof toastBar.hidePopover === 'function') {
+      try { toastBar.hidePopover(); } catch {}
+    }
+    toastBar.hidden = true;
+    undoDeleteBtn.hidden = true;
+    undoAction = null;
+  }
+
+  function showToast(text, onUndo = null, durationMs = null) {
+    toastText.textContent = text;
+    undoAction = typeof onUndo === 'function' ? onUndo : null;
+    undoDeleteBtn.hidden = !undoAction;
+    toastBar.hidden = false;
+    if (typeof toastBar.showPopover === 'function') {
+      try { toastBar.showPopover(); } catch {}
+    }
+    clearTimeout(toastTimer);
+    const ms = durationMs ?? (undoAction ? 6000 : 1850);
+    toastTimer = setTimeout(hideToast, ms);
   }
 
   function resetDimTimer() {
@@ -597,6 +653,11 @@
   function startPlaybackWithCountdown() {
     if (countdownTimer) { cancelCountdown(); return; }
     if (isPlaying) { setPlaying(false); return; }
+    if (!(activeScript()?.body || '').trim()) {
+      openEditor();
+      showToast(t('emptyScriptHint'));
+      return;
+    }
     if (prefs.countdown <= 0) {
       setPlaying(true);
       return;
@@ -631,9 +692,17 @@
   function resetToTop() {
     cancelCountdown();
     setPlaying(false);
+    const prevPos = scrollPos;
     scrollPos = 0;
     applyScrollTransform();
-    showHud(t('hudReset'));
+    if (prevPos > 80) {
+      showToast(t('resetUndoToast'), () => {
+        scrollPos = Math.min(prevPos, maxScroll);
+        applyScrollTransform();
+      }, 4500);
+    } else {
+      showHud(t('hudReset'));
+    }
   }
 
   function adjustSpeed(delta, showFeedback = true) {
@@ -641,10 +710,14 @@
     if (next === prefs.speed && !showFeedback) return;
     prefs.speed = next;
     speedSlider.value = String(next);
-    speedReadout.textContent = `${next} ${t('speedUnit')}`;
     applyScrollTransform();
+    updateSpeedReadout();
     savePrefs();
-    if (showFeedback) showHud(`${next} ${t('speedUnit')}`);
+    if (showFeedback) {
+      const wpm = computePaceWpm();
+      const rawSpeed = `${next} ${t('speedUnit')}`;
+      showHud(wpm > 0 ? `${rawSpeed} · ~${wpm} ${t('paceUnit')}` : rawSpeed);
+    }
   }
 
   function jumpByFraction(fraction) {
@@ -684,6 +757,8 @@
     setPlaying(false);
     toggleSettings(false);
     const current = activeScript();
+    editorOpenedBody = current.body;
+    editorOpenedId = current.id;
     populateScriptSelect();
     scriptInput.value = current.body;
     renameRow.hidden = true;
@@ -695,12 +770,24 @@
   function closeEditor() {
     clearTimeout(inputDebounce);
     const current = activeScript();
+    let shouldResetScroll = false;
     if (current && scriptInput.value !== current.body) {
-      current.body = scriptInput.value;
+      const wasSample = current.isSample;
+      const oldBody = current.id === editorOpenedId ? editorOpenedBody : current.body;
+      const newBody = scriptInput.value;
+      const headChanged = oldBody.trim().slice(0, 40) !== newBody.trim().slice(0, 40);
+      const lenDelta = Math.abs(newBody.length - oldBody.length) > Math.max(40, oldBody.length * 0.3);
+      shouldResetScroll = wasSample || headChanged || lenDelta || (maxScroll > 0 && scrollPos >= maxScroll);
+      current.body = newBody;
       current.isSample = false;
       current.updatedAt = Date.now();
       saveScripts();
+    } else if (current && current.id === editorOpenedId && current.body !== editorOpenedBody) {
+      const headChanged = editorOpenedBody.trim().slice(0, 40) !== current.body.trim().slice(0, 40);
+      const lenDelta = Math.abs(current.body.length - editorOpenedBody.length) > Math.max(40, editorOpenedBody.length * 0.3);
+      shouldResetScroll = headChanged || lenDelta || (maxScroll > 0 && scrollPos >= maxScroll);
     }
+    if (shouldResetScroll) scrollPos = 0;
     editorPanel.hidden = true;
     renderScriptToStage();
     resetDimTimer();
@@ -757,8 +844,8 @@
 
   speedSlider.oninput = () => {
     prefs.speed = Math.round(clamp(speedSlider.value, 10, 240, prefs.speed));
-    speedReadout.textContent = `${prefs.speed} ${t('speedUnit')}`;
     applyScrollTransform();
+    updateSpeedReadout();
     resetDimTimer();
   };
   speedSlider.onchange = () => savePrefs();
@@ -788,6 +875,23 @@
     applyPrefsToDOM();
   };
   eyelineInput.onchange = () => savePrefs();
+
+  // Transparent peek preview while dragging tuning sliders
+  const clearSliderPeek = () => {
+    settingsPanel.classList.remove('is-peeking');
+    for (const node of settingsPanel.querySelectorAll('.is-active-slider')) {
+      node.classList.remove('is-active-slider');
+    }
+  };
+  for (const slider of [fontSizeInput, lineHeightInput, measureInput, eyelineInput]) {
+    slider.addEventListener('pointerdown', () => {
+      clearSliderPeek();
+      settingsPanel.classList.add('is-peeking');
+      slider.closest('.field')?.classList.add('is-active-slider');
+    });
+  }
+  window.addEventListener('pointerup', clearSliderPeek);
+  window.addEventListener('pointercancel', clearSliderPeek);
 
   flipXBtn.onclick = () => {
     prefs.flipX = !prefs.flipX;
@@ -880,11 +984,6 @@
     dragState = null;
     if (!wasTap) {
       suppressClickUntil = Date.now() + 260;
-      return;
-    }
-    if (!settingsPanel.hidden) {
-      toggleSettings(false);
-      suppressClickUntil = Date.now() + 180;
     }
   });
 
@@ -895,6 +994,10 @@
     const sel = window.getSelection?.()?.toString() || '';
     if (sel.trim().length > 0) return;
     if (helpDialog.open || !editorPanel.hidden) return;
+    if (!settingsPanel.hidden) {
+      toggleSettings(false);
+      return;
+    }
     startPlaybackWithCountdown();
   });
 
@@ -978,7 +1081,7 @@
     }
     const idx = scriptsState.items.findIndex(s => s.id === scriptsState.activeId);
     if (idx < 0) return;
-    deletedBackup = { item: scriptsState.items[idx], index: idx };
+    const backup = { item: scriptsState.items[idx], index: idx };
     scriptsState.items.splice(idx, 1);
     scriptsState.activeId = scriptsState.items[Math.max(0, idx - 1)].id;
     saveScripts();
@@ -987,23 +1090,22 @@
     scrollPos = 0;
     updateEditorStats();
     renderScriptToStage();
-    showToast(t('deletedToast'), true);
+    showToast(t('deletedToast'), () => {
+      const insertAt = Math.min(backup.index, scriptsState.items.length);
+      scriptsState.items.splice(insertAt, 0, backup.item);
+      scriptsState.activeId = backup.item.id;
+      saveScripts();
+      populateScriptSelect();
+      scriptInput.value = activeScript().body;
+      updateEditorStats();
+      renderScriptToStage();
+    }, 6000);
   };
 
   undoDeleteBtn.onclick = () => {
-    if (!deletedBackup) return;
-    const insertAt = Math.min(deletedBackup.index, scriptsState.items.length);
-    scriptsState.items.splice(insertAt, 0, deletedBackup.item);
-    scriptsState.activeId = deletedBackup.item.id;
-    deletedBackup = null;
-    clearTimeout(toastTimer);
-    toastBar.hidden = true;
-    undoDeleteBtn.hidden = true;
-    saveScripts();
-    populateScriptSelect();
-    scriptInput.value = activeScript().body;
-    updateEditorStats();
-    renderScriptToStage();
+    const fn = undoAction;
+    hideToast();
+    if (fn) fn();
   };
 
   importBtn.onclick = () => importFile.click();
@@ -1160,6 +1262,7 @@
   window.addEventListener('resize', () => {
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
     if (!editorPanel.hidden) updateEditorStats();
   });
 

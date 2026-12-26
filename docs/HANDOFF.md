@@ -12,7 +12,7 @@
 
 ## 檔案分工、資料保存、版本與快取機制
 - `index.html` / `style.css` / `app.js` / `locales.js`：主程式、光學鏡像層、亞像素 `requestAnimationFrame` 捲動引擎、設定面板、多文稿編輯器與雙語字串。
-- `version.js`（`v001`）、`site.js`（SW 註冊、手動更新與 GoatCounter）、`sw.js`（`browser` / `manual` 雙快取隔離）、`download.js`（`Ctrl/⌘+S` 固定版本下載）、`versions.js`（按需讀取 `history/index.json`）。
+- `version.js`（`v002`）、`site.js`（SW 註冊、手動更新與 GoatCounter）、`sw.js`（`browser` / `manual` 雙快取隔離）、`download.js`（`Ctrl/⌘+S` 固定版本下載）、`versions.js`（按需讀取 `history/index.json`）。
 - 儲存鍵（帶 `schemaVersion: 1`，僅用 `getItem`/`setItem`/`removeItem`）：`teleprompter.language`、`teleprompter.prefs.v1`、`teleprompter.scripts.v1`。
 
 ## 單檔離線版產生與驗收、授權和素材來源
@@ -20,6 +20,13 @@
 - 圖示由 `tools/icons.mjs` 以 Node 內建 `zlib`/`crc32` 自繪（無第三方素材），詳見 `docs/RIGHTS.md`。
 
 ## 本次更新的通用偏好與範本同步狀態
+- 2026-12-26（`v002 · Beta`）：依 `docs/REVIEW.md` 完成關鍵 Bug 與 Top 3 修繕：
+  1. 修復「點舞台關設定面板反誤觸播放倒數」之 `stage` `pointerdown/pointerup/click` 死碼 Bug；
+  2. 修復淺紙模式（Paper）倒數遮罩黑底黑字問題，並將 `.stage.is-paused` 誤導性 `cursor: text` 改回 `cursor: pointer`；
+  3. 將 `#guideBand` 移出 `#opticLayer` 並校正 `Flip V` 座標對齊，避免上下翻轉時焦點線掉入底欄；
+  4. 新增 `#resetBtn` 回頂 4.5 秒 Undo Toast（R099）、`#toastBar` 升級為 Top Layer `popover="manual"`（R098）、空講稿按播放改導引至編輯器、大幅改稿關閉編輯器自動回頂；
+  5. 主控台 `#editBtn` 加上「講稿 / Script」文字標籤、舞台支援 `**重點字**` 琥珀金強調與 `[停頓]`/`【停頓】` 口令標記、速度讀數換算預估語速（`字/分` / `WPM`）、收斂手機頂部 `--top-gap` 留白與防折行、拖曳設定滑桿時面板暫時透明化預覽。
+  6. 同步補齊 `en` / `zh-TW` 雙語字串並重建 `offline.html`。
 - 2026-12-25：依 `webapp-kit` 最新 `AGENTS.md`、`TASTE.md`、`design.md`、`languages.md`、`legal.md`、`publishing.md` 建立；`teleprompter` 尚未登記於 `audit.mjs`（新專案首建）。
 
 ## 共用 webApps.html 與 GitHub 公開 webApps 目錄各自的登記及驗收狀態
@@ -43,10 +50,11 @@ node tools/preview.mjs
 - GoatCounter 僅限 `https://peterkuo.github.io/teleprompter/`（與 `index.html`）頂層線上開啟計數一次；本機、離線檔、框架與參數均排除。Google Search Console 尚未設定。
 
 ## 已測項目與結果、實機待測項目
-- `node --test tools/verify.mjs`：17/17 PASS（雙語完整性、`offline.html` 零外連與 MIT 授權、`sw.js` 雙快取隔離、GoatCounter 隱私隔離、18 語系目錄名稱、孤兒控件掃描、`history.mjs` 封存隔離、R042/R053 檢查）。
-- `webapp-kit/tools/stability-lint.mjs teleprompter`：PASS（0 error, 0 warn）。
-- `webapp-kit/tools/stability-smoke.mjs teleprompter`：PASS（5/5 gates）。
-- 無頭 Edge CDP 端對端驗證（桌機 1280×800、手機 390×844、`file://offline.html`）：PASS（0 console.error / pageerror / HTTP 4xx、0 水平溢位；實測亞像素捲動與 12 px/s 低速捲動、左右鏡像＋上下翻轉光學層與純黑 OLED 背景 `#000000`、設定面板於 1280×800 無捲軸、倒數開始與取消、快捷鍵 `H`/`ArrowUp`/`G`、多文稿新增／更名／刪除／Undo／重整持久化、R034/R042/R053 說明頁）。
+- `v002 · Beta`（2026-12-26）：
+  - `node tools/prepare-preview.mjs`：升版至 `v002` 並重建 `offline.html` PASS。
+  - `node --test tools/verify.mjs`：17/17 PASS（雙語完整性、`offline.html` 零外連與 MIT 授權、`sw.js` 雙快取隔離、GoatCounter 隱私隔離、18 語系目錄名稱、孤兒控件掃描、`history.mjs` 封存隔離、R042/R053 檢查）。
+  - `webapp-kit/tools/stability-lint.mjs teleprompter`：PASS（0 error, 0 warn）。
+  - `webapp-kit/tools/stability-smoke.mjs teleprompter`：PASS（5/5 gates）。
 - 實機待測：iOS Safari / 主畫面頂端安全區、45° 實體分光鏡、藍牙翻頁筆與 USB 腳踏板、Android Chrome 獨立安裝與螢幕鍵盤。
 
 ## 已知限制與下一步

@@ -29,18 +29,18 @@
 
   <main id="stage" class="stage" aria-label="Teleprompter reading stage">
     <div id="opticLayer" class="optic-layer">
-      <div id="guideBand" class="guide-band" aria-hidden="true">
-        <div class="guide-shade-top"></div>
-        <div class="guide-line">
-          <span class="guide-tri guide-tri-left"></span>
-          <span class="guide-rule"></span>
-          <span class="guide-tri guide-tri-right"></span>
-        </div>
-        <div class="guide-shade-bottom"></div>
-      </div>
       <div id="scriptTrack" class="script-track">
         <article id="scriptText" class="script-text" dir="auto"></article>
       </div>
+    </div>
+    <div id="guideBand" class="guide-band" aria-hidden="true">
+      <div class="guide-shade-top"></div>
+      <div class="guide-line">
+        <span class="guide-tri guide-tri-left"></span>
+        <span class="guide-rule"></span>
+        <span class="guide-tri guide-tri-right"></span>
+      </div>
+      <div class="guide-shade-bottom"></div>
     </div>
   </main>
 
@@ -71,7 +71,7 @@
 
   <div id="hudPill" class="hud-pill" role="status" aria-live="polite" hidden></div>
 
-  <div id="toastBar" class="toast-bar" role="status" aria-live="polite" hidden>
+  <div id="toastBar" class="toast-bar" popover="manual" role="status" aria-live="polite" hidden>
     <span id="toastText"></span>
     <button id="undoDeleteBtn" type="button" data-text="undo" hidden>Undo</button>
   </div>
@@ -189,7 +189,7 @@
     </div>
 
     <div class="dock-actions">
-      <button id="resetBtn" type="button" class="icon-btn" aria-label="Back to top">
+      <button id="resetBtn" type="button" class="icon-btn reset-btn" aria-label="Back to top">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6V6z"/></svg>
       </button>
       <button id="playBtn" type="button" class="play-btn" aria-label="Play" aria-pressed="false">
@@ -197,8 +197,9 @@
         <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/></svg>
         <span id="playLabel" data-text="play">Play</span>
       </button>
-      <button id="editBtn" type="button" class="icon-btn" aria-label="Edit script">
+      <button id="editBtn" type="button" class="icon-btn edit-btn" aria-label="Edit script">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 6l4 4"/></svg>
+        <span data-text="scriptShort">Script</span>
       </button>
       <button id="settingsBtn" type="button" class="icon-btn" aria-label="Display settings" aria-expanded="false" aria-controls="settingsPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M14 5v4M4 12h4M12 12h8M8 10v4M4 17h12M20 17h0M16 15v4"/></svg>

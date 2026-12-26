@@ -34,7 +34,7 @@
   --script-lh: 1.55;
   --fx: 1;
   --fy: 1;
-  --top-gap: 40px;
+  --top-gap: 12px;
   --focus-ring: #e0a94f;
   color-scheme: dark;
   font: 100%/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
@@ -71,13 +71,13 @@
 }
 
 @supports (height: 1svh) {
-  :root { --top-gap: clamp(40px, 6svh, 72px); }
+  :root { --top-gap: clamp(12px, 1.8svh, 20px); }
 }
 @media (max-height: 500px) {
-  :root { --top-gap: 28px; }
+  :root { --top-gap: 8px; }
 }
 @media (min-width: 900px) and (hover: hover) {
-  :root { --top-gap: 14px; }
+  :root { --top-gap: 10px; }
 }
 
 * { box-sizing: border-box; }
@@ -150,7 +150,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 .stage.is-paused {
-  cursor: text;
+  cursor: pointer;
 }
 
 .optic-layer {
@@ -192,6 +192,24 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .script-text p:last-child {
   margin-bottom: 0;
+}
+
+.script-text .cue-emphasis {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.script-text .cue-marker {
+  display: inline-block;
+  padding: 0 0.34em;
+  margin-inline: 0.08em;
+  border-radius: 0.28em;
+  border: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--ink-muted);
+  font-size: 0.72em;
+  font-weight: 600;
+  vertical-align: 0.08em;
 }
 
 /* Optical eyeline guide & subtle surrounding dim */
@@ -443,6 +461,19 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   color: var(--accent);
 }
 
+.reset-btn {
+  margin-inline-end: 4px;
+}
+
+.edit-btn {
+  width: auto;
+  gap: 6px;
+  padding: 0 12px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .play-btn {
   display: inline-flex;
   align-items: center;
@@ -479,6 +510,26 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   padding: 12px 16px 14px;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.settings-panel.is-peeking {
+  background: rgba(12, 13, 16, 0.22);
+  border-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+:root[data-theme="light"] .settings-panel.is-peeking {
+  background: rgba(244, 241, 234, 0.28);
+}
+
+.settings-panel.is-peeking .sheet-head,
+.settings-panel.is-peeking .field-row,
+.settings-panel.is-peeking .toggle-list,
+.settings-panel.is-peeking .field:not(.is-active-slider) {
+  opacity: 0.12;
+  transition: opacity 0.15s ease;
 }
 
 .sheet-head {
@@ -781,6 +832,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
   cursor: pointer;
 }
 
+:root[data-theme="light"] .countdown-overlay {
+  background: rgba(244, 241, 234, 0.86);
+}
+
 .countdown-ring {
   position: relative;
   width: 148px;
@@ -846,6 +901,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 /* Toast bar */
 .toast-bar {
   position: fixed;
+  inset: auto;
+  margin: 0;
   left: 50%;
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 84px);
   transform: translateX(-50%);
@@ -1115,13 +1172,22 @@ pre {
     padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
   }
   .brand-group {
-    gap: 4px 6px;
+    gap: 2px 6px;
   }
   .brand-group strong {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
   .version-wrap {
-    font-size: 0.7rem;
+    font-size: 0.68rem;
+  }
+  #language {
+    min-width: 92px;
+    padding: 6px 8px;
+    font-size: 0.84rem;
+  }
+  .edit-btn {
+    padding: 0 10px;
+    font-size: 0.82rem;
   }
 }
 
@@ -1140,18 +1206,18 @@ pre {
 
   <main id="stage" class="stage" aria-label="Teleprompter reading stage">
     <div id="opticLayer" class="optic-layer">
-      <div id="guideBand" class="guide-band" aria-hidden="true">
-        <div class="guide-shade-top"></div>
-        <div class="guide-line">
-          <span class="guide-tri guide-tri-left"></span>
-          <span class="guide-rule"></span>
-          <span class="guide-tri guide-tri-right"></span>
-        </div>
-        <div class="guide-shade-bottom"></div>
-      </div>
       <div id="scriptTrack" class="script-track">
         <article id="scriptText" class="script-text" dir="auto"></article>
       </div>
+    </div>
+    <div id="guideBand" class="guide-band" aria-hidden="true">
+      <div class="guide-shade-top"></div>
+      <div class="guide-line">
+        <span class="guide-tri guide-tri-left"></span>
+        <span class="guide-rule"></span>
+        <span class="guide-tri guide-tri-right"></span>
+      </div>
+      <div class="guide-shade-bottom"></div>
     </div>
   </main>
 
@@ -1182,7 +1248,7 @@ pre {
 
   <div id="hudPill" class="hud-pill" role="status" aria-live="polite" hidden></div>
 
-  <div id="toastBar" class="toast-bar" role="status" aria-live="polite" hidden>
+  <div id="toastBar" class="toast-bar" popover="manual" role="status" aria-live="polite" hidden>
     <span id="toastText"></span>
     <button id="undoDeleteBtn" type="button" data-text="undo" hidden>Undo</button>
   </div>
@@ -1300,7 +1366,7 @@ pre {
     </div>
 
     <div class="dock-actions">
-      <button id="resetBtn" type="button" class="icon-btn" aria-label="Back to top">
+      <button id="resetBtn" type="button" class="icon-btn reset-btn" aria-label="Back to top">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 6l-9 6 9 6V6z"/></svg>
       </button>
       <button id="playBtn" type="button" class="play-btn" aria-label="Play" aria-pressed="false">
@@ -1308,8 +1374,9 @@ pre {
         <svg id="pauseIcon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/></svg>
         <span id="playLabel" data-text="play">Play</span>
       </button>
-      <button id="editBtn" type="button" class="icon-btn" aria-label="Edit script">
+      <button id="editBtn" type="button" class="icon-btn edit-btn" aria-label="Edit script">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3zM14 6l4 4"/></svg>
+        <span data-text="scriptShort">Script</span>
       </button>
       <button id="settingsBtn" type="button" class="icon-btn" aria-label="Display settings" aria-expanded="false" aria-controls="settingsPanel">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M14 5v4M4 12h4M12 12h8M8 10v4M4 17h12M20 17h0M16 15v4"/></svg>
@@ -1418,7 +1485,7 @@ SOFTWARE.</pre></details>
     </footer>
   </dialog>
 <script>
-const RELEASE = 'v001';
+const RELEASE = 'v002';
 </script>
 <script>
 'use strict';
@@ -1434,20 +1501,24 @@ const messages = {
     "close": "Close",
     "shareTitle": "Share this tool",
     "shareBtn": "Share link",
-    "shareHint": "Shares only the public app link. Your scripts stay privately on your device.",
+    "shareHint": "Shares only the public app link (or download the offline HTML to pass directly to a speaker). Your scripts stay privately on your device.",
     "shareCopied": "Link copied.",
     "shareFailed": "Could not copy link. Copy the address bar URL instead.",
     "play": "Play",
     "pause": "Pause",
     "resetTop": "Back to top",
     "editScript": "Edit script",
+    "scriptShort": "Script",
     "displaySettings": "Display settings",
     "speed": "Scroll speed",
     "speedSlower": "Slower",
     "speedFaster": "Faster",
     "speedUnit": "px/s",
+    "paceUnit": "WPM",
     "remainingLabel": "Est. remaining",
     "reachedEnd": "End of script",
+    "emptyScriptHint": "Paste or type your script first.",
+    "resetUndoToast": "Returned to top.",
     "cancelCountdown": "Tap or press Esc to cancel",
     "countdownLabel": "Countdown",
     "countdownOff": "Off",
@@ -1516,7 +1587,7 @@ const messages = {
     "helpPrivacyTitle": "Privacy & local scripts",
     "helpPrivacyBody": "All scripts and preferences live strictly in **local browser storage**. Nothing is uploaded, no account is needed, and the app works **100% offline** after loading.",
     "helpNoteTitle": "Beta notes",
-    "helpNoteBody": "v001 · Beta ships polished **English** and **Traditional Chinese** UI. Additional languages are planned after real-world testing.",
+    "helpNoteBody": "This Beta release ships polished **English** and **Traditional Chinese** UI. You can highlight key words with `**emphasis**` and pacing cues like `[pause]` right inside your script.",
     "pastTitle": "Version history",
     "pastCurrent": "Current version",
     "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
@@ -1553,20 +1624,24 @@ const messages = {
     "close": "關閉",
     "shareTitle": "分享這個工具",
     "shareBtn": "分享連結",
-    "shareHint": "只分享公開網址，你的文稿只會留在這台裝置。",
+    "shareHint": "只分享公開網址（也可下載離線 HTML 直接傳給講者或同事，打開即用）。你的文稿只會留在這台裝置。",
     "shareCopied": "已複製連結。",
     "shareFailed": "無法自動複製，請直接複製網址列。",
     "play": "開始",
     "pause": "暫停",
     "resetTop": "回到開頭",
     "editScript": "編輯文稿",
+    "scriptShort": "講稿",
     "displaySettings": "顯示設定",
     "speed": "捲動速度",
     "speedSlower": "減慢",
     "speedFaster": "加快",
     "speedUnit": "px/s",
+    "paceUnit": "字/分",
     "remainingLabel": "預估剩餘",
     "reachedEnd": "已到文稿結尾",
+    "emptyScriptHint": "請先貼上或輸入講稿。",
+    "resetUndoToast": "已回到開頭。",
     "cancelCountdown": "輕點或按 Esc 取消倒數",
     "countdownLabel": "開始倒數",
     "countdownOff": "關閉",
@@ -1635,7 +1710,7 @@ const messages = {
     "helpPrivacyTitle": "隱私與本機文稿",
     "helpPrivacyBody": "所有文稿與顯示偏好只儲存在**本機瀏覽器儲存空間**，零上傳、免帳號；首次載入完成後可 **100% 離線**使用。",
     "helpNoteTitle": "Beta 說明",
-    "helpNoteBody": "v001 · Beta 先行提供**繁體中文**與**英文**雙語介面，其餘語系將於實戰打磨後補齊。",
+    "helpNoteBody": "Beta 版先行提供**繁體中文**與**英文**雙語介面。講稿中支援用 **重點字** 琥珀金強調，以及 [停頓]／[換氣] 方括號口令標記。",
     "pastTitle": "歷史版本",
     "pastCurrent": "目前版本",
     "pastHint": "開啟舊版會另開分頁，版本固定、設定分開保存，不影響目前版本。也可下載單檔 HTML。",
@@ -1837,7 +1912,10 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   let countdownTimer = null;
   let countdownDeadline = 0;
   let countdownTotalMs = 0;
-  let deletedBackup = null;
+  let undoAction = null;
+  let editorOpenedBody = '';
+  let editorOpenedId = '';
+  let currentScriptUnits = 0;
   let wakeSentinel = null;
   let storageOk = true;
   let dragState = null;
@@ -2004,9 +2082,48 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     editorStats.textContent = `${unitLabel} · ${t('estLabel')} ${formatDuration(secs)}`;
   }
 
+  function renderCueText(node, text) {
+    node.replaceChildren();
+    const parts = String(text || '').split(/(\*\*[^*\n]+\*\*|\[[^\]\n]{1,24}\]|【[^】\n]{1,24}】)/g);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const strong = document.createElement('strong');
+        strong.className = 'cue-emphasis';
+        strong.textContent = part.slice(2, -2);
+        node.append(strong);
+      } else if (
+        (part.startsWith('[') && part.endsWith(']') && part.length > 2) ||
+        (part.startsWith('【') && part.endsWith('】') && part.length > 2)
+      ) {
+        const span = document.createElement('span');
+        span.className = 'cue-marker';
+        span.textContent = part;
+        node.append(span);
+      } else {
+        node.append(document.createTextNode(part));
+      }
+    }
+  }
+
+  function computePaceWpm() {
+    if (maxScroll <= 0 || currentScriptUnits <= 0) return 0;
+    const totalSec = maxScroll / Math.max(10, prefs.speed);
+    if (totalSec <= 0) return 0;
+    return Math.max(1, Math.min(9999, Math.round(currentScriptUnits / (totalSec / 60))));
+  }
+
+  function updateSpeedReadout() {
+    const rawSpeed = `${prefs.speed} ${t('speedUnit')}`;
+    const wpm = computePaceWpm();
+    speedReadout.textContent = wpm > 0 ? `~${wpm} ${t('paceUnit')}` : rawSpeed;
+    speedReadout.title = rawSpeed;
+  }
+
   function renderScriptToStage() {
     const current = activeScript();
     const raw = (current?.body || '').replaceAll('\r\n', '\n');
+    currentScriptUnits = countTextUnits(raw).total;
     const blocks = raw.split(/\n{2,}/);
     scriptText.replaceChildren();
     if (!raw.trim()) {
@@ -2017,12 +2134,13 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     } else {
       for (const block of blocks) {
         const p = document.createElement('p');
-        p.textContent = block;
+        renderCueText(p, block);
         scriptText.append(p);
       }
     }
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
   }
 
   function focusOffsetPx() {
@@ -2037,9 +2155,11 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   }
 
   function applyScrollTransform() {
+    const stageH = stage.clientHeight || window.innerHeight;
     const focusPx = focusOffsetPx();
+    const anchorPx = prefs.flipY ? (stageH - focusPx) : focusPx;
     const firstLineHalf = prefs.fontSize * prefs.lineHeight * 0.52;
-    const y = focusPx - firstLineHalf - scrollPos;
+    const y = anchorPx - firstLineHalf - scrollPos;
     scriptTrack.style.transform = `translate3d(0, ${y.toFixed(2)}px, 0)`;
 
     const ratio = maxScroll > 0 ? Math.min(1, Math.max(0, scrollPos / maxScroll)) : 0;
@@ -2089,6 +2209,7 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
 
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
     if (!editorPanel.hidden) updateEditorStats();
   }
 
@@ -2149,7 +2270,6 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     updatePlayUI();
     updateFullscreenUI();
     updateWakeLockNote();
-    speedReadout.textContent = `${prefs.speed} ${dict.speedUnit}`;
     saveState.textContent = storageOk ? dict.savedStatus : dict.saveFailed;
     renderScriptToStage();
     if (!editorPanel.hidden) updateEditorStats();
@@ -2162,16 +2282,27 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     hudTimer = setTimeout(() => { hudPill.hidden = true; }, 1250);
   }
 
-  function showToast(text, showUndo = false) {
-    toastText.textContent = text;
-    undoDeleteBtn.hidden = !showUndo;
-    toastBar.hidden = false;
+  function hideToast() {
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastBar.hidden = true;
-      undoDeleteBtn.hidden = true;
-      deletedBackup = null;
-    }, showUndo ? 6000 : 1850);
+    if (typeof toastBar.hidePopover === 'function') {
+      try { toastBar.hidePopover(); } catch {}
+    }
+    toastBar.hidden = true;
+    undoDeleteBtn.hidden = true;
+    undoAction = null;
+  }
+
+  function showToast(text, onUndo = null, durationMs = null) {
+    toastText.textContent = text;
+    undoAction = typeof onUndo === 'function' ? onUndo : null;
+    undoDeleteBtn.hidden = !undoAction;
+    toastBar.hidden = false;
+    if (typeof toastBar.showPopover === 'function') {
+      try { toastBar.showPopover(); } catch {}
+    }
+    clearTimeout(toastTimer);
+    const ms = durationMs ?? (undoAction ? 6000 : 1850);
+    toastTimer = setTimeout(hideToast, ms);
   }
 
   function resetDimTimer() {
@@ -2282,6 +2413,11 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   function startPlaybackWithCountdown() {
     if (countdownTimer) { cancelCountdown(); return; }
     if (isPlaying) { setPlaying(false); return; }
+    if (!(activeScript()?.body || '').trim()) {
+      openEditor();
+      showToast(t('emptyScriptHint'));
+      return;
+    }
     if (prefs.countdown <= 0) {
       setPlaying(true);
       return;
@@ -2316,9 +2452,17 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   function resetToTop() {
     cancelCountdown();
     setPlaying(false);
+    const prevPos = scrollPos;
     scrollPos = 0;
     applyScrollTransform();
-    showHud(t('hudReset'));
+    if (prevPos > 80) {
+      showToast(t('resetUndoToast'), () => {
+        scrollPos = Math.min(prevPos, maxScroll);
+        applyScrollTransform();
+      }, 4500);
+    } else {
+      showHud(t('hudReset'));
+    }
   }
 
   function adjustSpeed(delta, showFeedback = true) {
@@ -2326,10 +2470,14 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     if (next === prefs.speed && !showFeedback) return;
     prefs.speed = next;
     speedSlider.value = String(next);
-    speedReadout.textContent = `${next} ${t('speedUnit')}`;
     applyScrollTransform();
+    updateSpeedReadout();
     savePrefs();
-    if (showFeedback) showHud(`${next} ${t('speedUnit')}`);
+    if (showFeedback) {
+      const wpm = computePaceWpm();
+      const rawSpeed = `${next} ${t('speedUnit')}`;
+      showHud(wpm > 0 ? `${rawSpeed} · ~${wpm} ${t('paceUnit')}` : rawSpeed);
+    }
   }
 
   function jumpByFraction(fraction) {
@@ -2369,6 +2517,8 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     setPlaying(false);
     toggleSettings(false);
     const current = activeScript();
+    editorOpenedBody = current.body;
+    editorOpenedId = current.id;
     populateScriptSelect();
     scriptInput.value = current.body;
     renameRow.hidden = true;
@@ -2380,12 +2530,24 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   function closeEditor() {
     clearTimeout(inputDebounce);
     const current = activeScript();
+    let shouldResetScroll = false;
     if (current && scriptInput.value !== current.body) {
-      current.body = scriptInput.value;
+      const wasSample = current.isSample;
+      const oldBody = current.id === editorOpenedId ? editorOpenedBody : current.body;
+      const newBody = scriptInput.value;
+      const headChanged = oldBody.trim().slice(0, 40) !== newBody.trim().slice(0, 40);
+      const lenDelta = Math.abs(newBody.length - oldBody.length) > Math.max(40, oldBody.length * 0.3);
+      shouldResetScroll = wasSample || headChanged || lenDelta || (maxScroll > 0 && scrollPos >= maxScroll);
+      current.body = newBody;
       current.isSample = false;
       current.updatedAt = Date.now();
       saveScripts();
+    } else if (current && current.id === editorOpenedId && current.body !== editorOpenedBody) {
+      const headChanged = editorOpenedBody.trim().slice(0, 40) !== current.body.trim().slice(0, 40);
+      const lenDelta = Math.abs(current.body.length - editorOpenedBody.length) > Math.max(40, editorOpenedBody.length * 0.3);
+      shouldResetScroll = headChanged || lenDelta || (maxScroll > 0 && scrollPos >= maxScroll);
     }
+    if (shouldResetScroll) scrollPos = 0;
     editorPanel.hidden = true;
     renderScriptToStage();
     resetDimTimer();
@@ -2442,8 +2604,8 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
 
   speedSlider.oninput = () => {
     prefs.speed = Math.round(clamp(speedSlider.value, 10, 240, prefs.speed));
-    speedReadout.textContent = `${prefs.speed} ${t('speedUnit')}`;
     applyScrollTransform();
+    updateSpeedReadout();
     resetDimTimer();
   };
   speedSlider.onchange = () => savePrefs();
@@ -2473,6 +2635,23 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     applyPrefsToDOM();
   };
   eyelineInput.onchange = () => savePrefs();
+
+  // Transparent peek preview while dragging tuning sliders
+  const clearSliderPeek = () => {
+    settingsPanel.classList.remove('is-peeking');
+    for (const node of settingsPanel.querySelectorAll('.is-active-slider')) {
+      node.classList.remove('is-active-slider');
+    }
+  };
+  for (const slider of [fontSizeInput, lineHeightInput, measureInput, eyelineInput]) {
+    slider.addEventListener('pointerdown', () => {
+      clearSliderPeek();
+      settingsPanel.classList.add('is-peeking');
+      slider.closest('.field')?.classList.add('is-active-slider');
+    });
+  }
+  window.addEventListener('pointerup', clearSliderPeek);
+  window.addEventListener('pointercancel', clearSliderPeek);
 
   flipXBtn.onclick = () => {
     prefs.flipX = !prefs.flipX;
@@ -2565,11 +2744,6 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     dragState = null;
     if (!wasTap) {
       suppressClickUntil = Date.now() + 260;
-      return;
-    }
-    if (!settingsPanel.hidden) {
-      toggleSettings(false);
-      suppressClickUntil = Date.now() + 180;
     }
   });
 
@@ -2580,6 +2754,10 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     const sel = window.getSelection?.()?.toString() || '';
     if (sel.trim().length > 0) return;
     if (helpDialog.open || !editorPanel.hidden) return;
+    if (!settingsPanel.hidden) {
+      toggleSettings(false);
+      return;
+    }
     startPlaybackWithCountdown();
   });
 
@@ -2663,7 +2841,7 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     }
     const idx = scriptsState.items.findIndex(s => s.id === scriptsState.activeId);
     if (idx < 0) return;
-    deletedBackup = { item: scriptsState.items[idx], index: idx };
+    const backup = { item: scriptsState.items[idx], index: idx };
     scriptsState.items.splice(idx, 1);
     scriptsState.activeId = scriptsState.items[Math.max(0, idx - 1)].id;
     saveScripts();
@@ -2672,23 +2850,22 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
     scrollPos = 0;
     updateEditorStats();
     renderScriptToStage();
-    showToast(t('deletedToast'), true);
+    showToast(t('deletedToast'), () => {
+      const insertAt = Math.min(backup.index, scriptsState.items.length);
+      scriptsState.items.splice(insertAt, 0, backup.item);
+      scriptsState.activeId = backup.item.id;
+      saveScripts();
+      populateScriptSelect();
+      scriptInput.value = activeScript().body;
+      updateEditorStats();
+      renderScriptToStage();
+    }, 6000);
   };
 
   undoDeleteBtn.onclick = () => {
-    if (!deletedBackup) return;
-    const insertAt = Math.min(deletedBackup.index, scriptsState.items.length);
-    scriptsState.items.splice(insertAt, 0, deletedBackup.item);
-    scriptsState.activeId = deletedBackup.item.id;
-    deletedBackup = null;
-    clearTimeout(toastTimer);
-    toastBar.hidden = true;
-    undoDeleteBtn.hidden = true;
-    saveScripts();
-    populateScriptSelect();
-    scriptInput.value = activeScript().body;
-    updateEditorStats();
-    renderScriptToStage();
+    const fn = undoAction;
+    hideToast();
+    if (fn) fn();
   };
 
   importBtn.onclick = () => importFile.click();
@@ -2845,6 +3022,7 @@ if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, d
   window.addEventListener('resize', () => {
     measureStage();
     applyScrollTransform();
+    updateSpeedReadout();
     if (!editorPanel.hidden) updateEditorStats();
   });
 
