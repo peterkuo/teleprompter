@@ -768,10 +768,13 @@
   }
 
   function closeEditor() {
+    const pending = inputDebounce !== null;
     clearTimeout(inputDebounce);
+    inputDebounce = null;
     const current = activeScript();
     let shouldResetScroll = false;
-    if (current && scriptInput.value !== current.body) {
+    const changed = current && scriptInput.value !== current.body;
+    if (changed) {
       const wasSample = current.isSample;
       const oldBody = current.id === editorOpenedId ? editorOpenedBody : current.body;
       const newBody = scriptInput.value;
@@ -781,12 +784,12 @@
       current.body = newBody;
       current.isSample = false;
       current.updatedAt = Date.now();
-      saveScripts();
     } else if (current && current.id === editorOpenedId && current.body !== editorOpenedBody) {
       const headChanged = editorOpenedBody.trim().slice(0, 40) !== current.body.trim().slice(0, 40);
       const lenDelta = Math.abs(current.body.length - editorOpenedBody.length) > Math.max(40, editorOpenedBody.length * 0.3);
       shouldResetScroll = headChanged || lenDelta || (maxScroll > 0 && scrollPos >= maxScroll);
     }
+    if (pending || changed) saveScripts();
     if (shouldResetScroll) scrollPos = 0;
     editorPanel.hidden = true;
     renderScriptToStage();
@@ -1026,7 +1029,7 @@
     current.updatedAt = Date.now();
     updateEditorStats();
     clearTimeout(inputDebounce);
-    inputDebounce = setTimeout(() => { saveScripts(); }, 250);
+    inputDebounce = setTimeout(() => { inputDebounce = null; saveScripts(); }, 250);
   };
 
   newScriptBtn.onclick = () => {
