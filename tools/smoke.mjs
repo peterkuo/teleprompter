@@ -43,6 +43,10 @@ async function checkRemoteUrl(baseUrl) {
 
 async function attachListenerTracker(page) {
   await page.addInitScript(() => {
+    // Never send content or open an OS sheet in a headless interaction sweep.
+    window.__testCopies = [];
+    Object.defineProperty(navigator, 'share', { value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.__testCopies.push(text); } } });
     window.__smokeWired = new WeakSet();
     const orig = EventTarget.prototype.addEventListener;
     EventTarget.prototype.addEventListener = function (type, listener, options) {
@@ -79,8 +83,24 @@ async function checkVisibleButtonsLiveness(page, failures, label = 'liveness') {
     try {
       await btn.click({ timeout: 2000 });
     } catch (err) {
-      failures.push(`[${label}] UNCLICKABLE button #${info.id} ("${info.text}"): ${err.message.split('\n')[0]}`);
+      failures.push(`[${label}] UNCLICKABLE button #${info.id} ("${info.text}"): ${err.message}`);
       continue;
+    }
+    // Exit each modal state through the same controls as a reader.
+    if (info.id === 'playBtn') {
+      await page.locator('#countdownOverlay:visible, #playBtn[aria-pressed=true]').first().waitFor({ timeout: 3000 });
+      await page.keyboard.press('Escape');
+      await page.locator('#countdownOverlay').waitFor({ state: 'hidden', timeout: 2000 });
+      await page.locator('#playBtn[aria-pressed=false]').waitFor({ timeout: 2000 });
+    }
+    if (info.id === 'editBtn') {
+      await page.locator('#doneEditBtn').click({ timeout: 2500 });
+      await page.locator('#editorPanel').waitFor({ state: 'hidden', timeout: 2000 });
+    }
+    if (info.id === 'settingsBtn') {
+      await page.locator('#settingsPanel').waitFor({ timeout: 2500 });
+      await page.keyboard.press('Escape');
+      await page.locator('#settingsPanel').waitFor({ state: 'hidden', timeout: 2000 });
     }
     const after = await page.evaluate(() => ({
       htmlLen: document.body.innerHTML.length,
@@ -207,6 +227,7 @@ async function runBrowserSmoke() {
       page.on('console', msg => { if (msg.type() === 'error') failures.push(`[offline] console.error: ${msg.text()}`); });
       page.on('pageerror', err => failures.push(`[offline] pageerror: ${err.message}`));
       await page.goto(offlinePath.href, { waitUntil: 'load' });
+      if (page.url() !== offlinePath.href) failures.push('[offline] unexpected document URL');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
       if (overflow) failures.push('[offline] horizontal overflow detected');
       await checkVisibleButtonsLiveness(page, failures, 'offline-liveness');
